@@ -1,41 +1,38 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;
 
 public class Intake {
-    private static final String INTAKE_NAME = "intake";
+    // ---- Names from your robot configuration ----
+    public static String FR_FLOWER_NAME = "FRflower";   // control hub
+    public static String FL_FLOWER_NAME = "FLflower";   // expansion hub
 
-    public static final double IN_POWER = 1.0;
-    public static final double OUT_POWER = -1.0;
-
-    private final DcMotor intakeMotor;
+    // ---- PLACEHOLDER servo positions: each servo has its own, find them by testing ----
+    public static double FR_STOWED = 0.45;
+    public static double FL_STOWED = 0.55;
+    public static double FR_ACTIVE = 0.0;
+    public static double FL_ACTIVE = 1.0;
+    public Servo frFlower;
+    public Servo flFlower;
 
     public Intake(HardwareMap hardwareMap) {
-        intakeMotor = hardwareMap.get(DcMotor.class, INTAKE_NAME);
-
-        // Flip if the intake spins the wrong way
-        intakeMotor.setDirection(DcMotorSimple.Direction.FORWARD);
-        intakeMotor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        intakeMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        frFlower = hardwareMap.get(Servo.class, FR_FLOWER_NAME);
+        flFlower = hardwareMap.get(Servo.class, FL_FLOWER_NAME);
     }
 
-    public void setPower(double power) {
-        intakeMotor.setPower(power);
+    // ---- Flower intake servos ----
+    public void flowerActive() {
+        setFlowerPosition(FR_ACTIVE, FL_ACTIVE);
     }
 
-    /** Pull balls in. */
-    public void in() {
-        setPower(IN_POWER);
+    public void flowerStow() {
+        setFlowerPosition(FR_STOWED, FL_STOWED);
     }
 
-    /** Spit balls out (clears jams). */
-    public void out() {
-        setPower(OUT_POWER);
-    }
 
-    public void stop() {
-        setPower(0);
+    public void setFlowerPosition(double posR, double posL) {
+        frFlower.setPosition(posR);
+        flFlower.setPosition(posL);
     }
 }

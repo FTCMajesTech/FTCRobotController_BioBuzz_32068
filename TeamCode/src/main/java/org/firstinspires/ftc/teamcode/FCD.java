@@ -20,8 +20,8 @@ public class FCD extends OpMode {
 
     double maxSpeed = 1.0;
 
-    //public DcMotor intake, shooter;
-    //public Servo transfer;
+    // flower intake servos
+    public Intake intake;
 
     //IMU for field-centric driving
     private IMU imu;
@@ -32,20 +32,9 @@ public class FCD extends OpMode {
         // initialize the constants for the follower
         follower = Constants.create(hardwareMap);
 
-
-        //initialize hardware motors and servos
-
-        //intake = hardwareMap.get(DcMotor.class, "intake");
-        //shooter = hardwareMap.get(DcMotor.class, "shooter");
-        //ransfer = hardwareMap.get(Servo.class, "transfer");
-
-        //set motor directions
-
-        /*transfer.setPosition(1);
-        intake.setDirection(FORWARD);
-        intake.setPower(0);
-        shooter.setDirection(FORWARD);
-        shooter.setPower(0); */
+        // initialize the servos
+        intake = new Intake(hardwareMap);
+        intake.flowerStow();
 
 
 
@@ -84,36 +73,25 @@ public class FCD extends OpMode {
 
         DrivePowers powers = ManualDrive.fieldCentric(
                 gamepad1.left_stick_x * maxSpeed,
-                -gamepad1.left_stick_y * maxSpeed,
-                -gamepad1.right_stick_x * maxSpeed,
+                gamepad1.left_stick_y * maxSpeed,
+                gamepad1.right_stick_x * maxSpeed,
                 follower.pose().heading()
         );
         ManualDrive.driveOrHold(follower, powers);
         follower.update();
         Pose robotPose = follower.pose();
 
+        // Y = flower intake servos (hold to deploy, release to stow)
+        if (gamepad1.y) {
+            intake.flowerActive();
+        } else {
+            intake.flowerStow();
+        }
+
         // Telemetry Data of robot position and heading
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
         telemetry.addData("Robot Heading", Math.toDegrees(robotPose.heading()));
-
-        /*if (gamepad1.a) {
-            intake.setPower(1.0);
-        } else {
-            intake.setPower(0.0);
-        } */
-
-        /*if (gamepad1.x) {
-            shooter.setPower(0.7);
-        } else {
-            shooter.setPower(0.0);
-        } */
-
-       /*if (gamepad1.b) {
-           transfer.setPosition(0.9);
-       } else {
-           transfer.setPosition(1);
-       } */
-
+        telemetry.update();
     }
 }
