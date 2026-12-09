@@ -72,14 +72,23 @@ public class FCD extends OpMode {
         follower.update(); */
 
         DrivePowers powers = ManualDrive.fieldCentric(
-                gamepad1.left_stick_x * maxSpeed,
+                -gamepad1.left_stick_x * maxSpeed,
                 gamepad1.left_stick_y * maxSpeed,
-                gamepad1.right_stick_x * maxSpeed,
+                -gamepad1.right_stick_x * maxSpeed,
                 follower.pose().heading()
         );
         ManualDrive.driveOrHold(follower, powers);
         follower.update();
         Pose robotPose = follower.pose();
+
+        // A = main intake and transfer together at 100% (hold to run)
+        if (gamepad1.a) {
+            intake.in();
+            intake.transferOn();
+        } else {
+            intake.stop();
+            intake.transferOff();
+        }
 
         // Y = flower intake servos (hold to deploy, release to stow)
         if (gamepad1.y) {
