@@ -17,14 +17,14 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name="RED_TOP_SOLO", group="Robot")
-public class RED_TOP_SOLO extends OpMode {
+@Autonomous(name="RED_TOP_SOLOBACKUP", group="Robot")
+public class RED_TOP_SOLOBACKUP extends OpMode {
     private Follower follower;
     private Intake intake;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
-    // ---------------- POSES ----------------
+    /* //---------------- POSES ----------------
     // Start
     private final Pose start = poseFactory.of(55.3, 6.75, 90);
 
@@ -34,11 +34,12 @@ public class RED_TOP_SOLO extends OpMode {
     private final Pose point2 = poseFactory.of(30, 10.75, 180);
     // private final Pose point3Start = poseFactory.of(30, 10.75, 180);   // where path2 ends
     private final Pose point3 = poseFactory.of(58.75, 31.75, 90);
-    private final Pose point4 = poseFactory.of(64, 133.75, 270);
+    private final Pose point4 = poseFactory.of(64, 133.75, 270); */
 
-    /* ---- OLD POSES (commented out) ----
+    // ---- OLD POSES (commented out) ----
 
     // 1) start -> GARDEN (near corner)
+    private final Pose start = poseFactory.of(55.3, 6.75, 90);
     private final Pose gardenControl = poseFactory.of(46.75, 34.75, 0);
     private final Pose garden = poseFactory.of(15, 10, 180);
 
@@ -74,9 +75,9 @@ public class RED_TOP_SOLO extends OpMode {
     private final Pose leftWallControl = poseFactory.of(18, 43, 0);
     private final Pose leftWall = poseFactory.of(18, 107, 90);
 
-    */
 
-    // ---------------- PATHS ----------------
+
+   /* // ---------------- PATHS ----------------
 
     // ---- NEW PATHS ----
     public Path path1() {
@@ -93,22 +94,24 @@ public class RED_TOP_SOLO extends OpMode {
     public Path path4() {
         return Paths.line(point3, point4).constant(point4);
     }
+    */
 
-    /* ---- OLD PATHS (commented out) ----
+
+    // ---- OLD PATHS (commented out) ----
 
     public Path toGarden() {
-        // return Paths.curve(start, gardenControl, garden).linear(start, garden);
-        return Paths.line(start, garden).linear(start, garden);
+        return Paths.curve(start, gardenControl, garden).linear(start, garden);
+        //return Paths.line(start, garden).linear(start, garden);
     }
 
     public Path toLaunch() {
-        // return Paths.curve(gardenStart, launchControl, launch).linear(gardenStart, launch);
-        return Paths.line(gardenStart, launch).linear(gardenStart, launch);
+        return Paths.curve(gardenStart, launchControl, launch).linear(gardenStart, launch);
+       // return Paths.line(gardenStart, launch).linear(gardenStart, launch);
     }
 
     public Path toFarWall() {
-        // return Paths.curve(launchStart, farWallControl, farWall).linear(launchStart, farWall);
-        return Paths.line(launchStart, farWall).linear(launchStart, farWall);
+         return Paths.curve(launchStart, farWallControl, farWall).linear(launchStart, farWall);
+      //  return Paths.line(launchStart, farWall).linear(launchStart, farWall);
     }
 
     public Path sweep() {
@@ -124,16 +127,16 @@ public class RED_TOP_SOLO extends OpMode {
     }
 
     public Path toHome() {
-        // return Paths.curve(returnStart, returnControl, returnEnd).linear(returnStart, returnEnd);
-        return Paths.line(returnStart, returnEnd).linear(returnStart, returnEnd);
+         return Paths.curve(returnStart, returnControl, returnEnd).linear(returnStart, returnEnd);
+        //return Paths.line(returnStart, returnEnd).linear(returnStart, returnEnd);
     }
 
     public Path toLeftWall() {
-        // return Paths.curve(leftWallStart, leftWallControl, leftWall).linear(leftWallStart, leftWall);
-        return Paths.line(leftWallStart, leftWall).linear(leftWallStart, leftWall);
+        return Paths.curve(leftWallStart, leftWallControl, leftWall).linear(leftWallStart, leftWall);
+        //return Paths.line(leftWallStart, leftWall).linear(leftWallStart, leftWall);
     }
 
-    */
+
 
     // ---------------- COMMANDS ----------------
 
@@ -203,7 +206,7 @@ public class RED_TOP_SOLO extends OpMode {
     public void start() {
         schedule(
                 sequential(
-                        transferOn(),       // transfer on at the very start
+                       /* transferOn(),       // transfer on at the very start
                         waitMs(2000),       // wait 2 seconds for shooting
                         transferOff(),      // then turn the transfer off
 
@@ -223,20 +226,20 @@ public class RED_TOP_SOLO extends OpMode {
                         follow(follower, path4()),
                         intakeOn(),
                         transferOn(),
-                        waitMs(2000)
+                        waitMs(2000) */
 
-                        // ---- OLD SEQUENCE ----
-                        // follow(follower, toGarden()),
-                        // follow(follower, toLaunch()),
-                        // waitMs(3000),       // wait for shooting
-                        // follow(follower, toFarWall()),
-                        // //follow(follower, sweep()),
-                        // follow(follower, sweepBack()),
-                        // waitMs(3000),       // wait for shooting
-                        // follow(follower, toCorner()),
-                        // follow(follower, toHome()),
-                        // waitMs(3000),       // wait for shooting
-                        // follow(follower, toLeftWall())
+                       // ---- OLD SEQUENCE ----
+                         follow(follower, toGarden()),
+                         follow(follower, toLaunch()),
+                         waitMs(3000),       // wait for shooting
+                         follow(follower, toFarWall()),
+                         //follow(follower, sweep()),
+                         follow(follower, sweepBack()),
+                         waitMs(3000),       // wait for shooting
+                         follow(follower, toCorner()),
+                         follow(follower, toHome()),
+                         waitMs(3000),       // wait for shooting
+                        follow(follower, toLeftWall())
                 )
         );
     }

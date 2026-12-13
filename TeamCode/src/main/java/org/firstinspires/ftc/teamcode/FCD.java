@@ -107,6 +107,7 @@ public class FCD extends OpMode {
         } else {
             shooter.stop();
         }
+        shooter.update();
 
         // Telemetry Data of robot position and heading
         telemetry.addData("Robot X", robotPose.x());
