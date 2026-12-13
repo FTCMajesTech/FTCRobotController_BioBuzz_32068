@@ -20,8 +20,11 @@ public class FCD extends OpMode {
 
     double maxSpeed = 1.0;
 
-    // flower intake servos
+    // intake and flower class
     public Intake intake;
+
+    // shooter class
+    public Shooter shooter;
 
     //IMU for field-centric driving
     private IMU imu;
@@ -35,6 +38,8 @@ public class FCD extends OpMode {
         // initialize the servos
         intake = new Intake(hardwareMap);
         intake.flowerStow();
+
+        shooter = new Shooter(hardwareMap);
 
 
 
@@ -95,6 +100,12 @@ public class FCD extends OpMode {
             intake.flowerActive();
         } else {
             intake.flowerStow();
+        }
+
+        if (gamepad1.b) {
+            shooter.spinUp();
+        } else {
+            shooter.stop();
         }
 
         // Telemetry Data of robot position and heading

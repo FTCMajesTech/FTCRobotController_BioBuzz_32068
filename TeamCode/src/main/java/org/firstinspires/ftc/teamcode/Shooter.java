@@ -8,7 +8,7 @@ import com.qualcomm.robotcore.hardware.HardwareMap;
 public class Shooter {
     private static final String SHOOTER_NAME = "shooter";
 
-    public static final double TARGET_VELOCITY = 2800;   // ticks per second
+    public static final double TARGET_VELOCITY = 1650;   // ticks per second
     public static final double READY_VELOCITY = 2700;
 
     private final DcMotorEx shooterMotor;
@@ -17,7 +17,7 @@ public class Shooter {
         shooterMotor = hardwareMap.get(DcMotorEx.class, SHOOTER_NAME);
 
 
-        shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        shooterMotor.setDirection(DcMotorSimple.Direction.FORWARD);
         shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
     }

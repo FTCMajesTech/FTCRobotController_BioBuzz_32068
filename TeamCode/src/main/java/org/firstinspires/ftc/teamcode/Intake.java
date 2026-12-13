@@ -13,17 +13,17 @@ public class Intake {
     public static String FL_FLOWER_NAME = "FLflower";   // expansion hub
 
     // ---- Main intake power ----
-    public static double IN_POWER = 1.0;     // 100%
+    public static double IN_POWER = 0.75;     // 100%
     public static double OUT_POWER = -1.0;
 
     // ---- Transfer power ----
     public static double TRANSFER_POWER = 1.0;   // 100%
 
     // ---- PLACEHOLDER servo positions: each servo has its own, find them by testing ----
-    public static double FR_STOWED = 0.0;
-    public static double FL_STOWED = 0.0;
-    public static double FR_ACTIVE = 0.5;
-    public static double FL_ACTIVE = 0.5;
+    public static double FR_STOWED = 0.99;
+    public static double FL_STOWED = 0.01;
+    public static double FR_ACTIVE = 0.6;
+    public static double FL_ACTIVE = 0.4;
 
     private DcMotor intakeMotor;
     private DcMotor transferMotor;
