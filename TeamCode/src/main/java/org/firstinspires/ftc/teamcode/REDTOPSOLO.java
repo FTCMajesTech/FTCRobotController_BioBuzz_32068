@@ -46,21 +46,21 @@ public class REDTOPSOLO extends OpMode {
 
 
     // ---------------- PATHS ----------------
-        public Path path1() {
-            return Paths.curve(start, path1Control1, path1).linear(start, path1);
-        }
+    public Path path1() {
+        return Paths.curve(start, path1Control1, path1).linear(start, path1);
+    }
 
-        public Path path2() {
-            return Paths.line(point2Start, point2).linear(point2Start, point2);
-        }
+    public Path path2() {
+        return Paths.line(point2Start, point2).linear(point2Start, point2);
+    }
 
-        public Path path3() {
-            return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
-        }
-        public Path path4() {
+    public Path path3() {
+        return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
+    }
+    public Path path4() {
         return Paths.curve(point3, point4Control1, point4).constant(point4);
     }
-     public Path path5() {
+    public Path path5() {
         return Paths.line(point4, point5).constant(point5);
     }
     public Path path6() {
@@ -133,6 +133,26 @@ public class REDTOPSOLO extends OpMode {
                 .requiring();
     }
 
+    // Moves both flower intake servos to the stowed (reset) position, then finishes right away
+    private Command flowerStow() {
+        return Command.build()
+                .setStart(() -> intake.flowerStow())
+                .setExecute(() -> {})
+                .setDone(() -> true)
+                .setEnd(interrupted -> {})
+                .requiring();
+    }
+
+    // Moves both flower intake servos to the active position, then finishes right away
+    private Command flowerActive() {
+        return Command.build()
+                .setStart(() -> intake.flowerActive())
+                .setExecute(() -> {})
+                .setDone(() -> true)
+                .setEnd(interrupted -> {})
+                .requiring();
+    }
+
 
     @Override
     public void init() {
@@ -141,19 +161,26 @@ public class REDTOPSOLO extends OpMode {
         intake = new Intake(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+        follower.setPose(start);   // added: tells the follower where the robot starts
     }
 
     @Override
     public void start() {
         schedule(
                 sequential(
+                        flowerStow(),                   // reset the flower intake at the start
                         follow(follower, path1()),
+
+                        intakeOn(),                     // intake on for path 2
                         follow(follower, path2()),
+                        intakeOff(),                    // intake off after path 2
+
                         follow(follower, path3()),
                         waitMs(2000),
                         follow(follower, path4()),
                         waitMs(2000),
                         follow(follower, path5()),
+                        flowerActive(),                 // flower intake goes down as path 6 starts
                         follow(follower, path6()),
                         follow(follower, path7()),
                         follow(follower, path8())

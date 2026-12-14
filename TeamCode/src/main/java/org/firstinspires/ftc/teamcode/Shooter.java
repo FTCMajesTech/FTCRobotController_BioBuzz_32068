@@ -37,9 +37,9 @@ public class Shooter {
     public static double DEFAULT_VELOCITY = 1650;     // ticks/sec. Same as the old TARGET_VELOCITY. Retune with ShooterTuner.
 
     // NEW: ---- Control gains (TUNE THESE with ShooterTuner) ----
-    public static double kS = 0.0;                    // power needed just to get the wheel turning (friction)
-    public static double kV = 1.0 / FREE_SPEED;       // power per tick/sec. Starting guess; ShooterTuner measures it.
-    public static double kP = 0.0005;                 // extra power per tick/sec of error
+    public static double kS = 0.0800;                    // power needed just to get the wheel turning (friction)
+    public static double kV = 0.0004424 / FREE_SPEED;       // power per tick/sec. Starting guess; ShooterTuner measures it.
+    public static double kP = 0.00032;                 // extra power per tick/sec of error
     public static final double NOMINAL_VOLTAGE = 12.0;
 
     // NEW: ---- "Ready to shoot" check (replaces READY_VELOCITY) ----

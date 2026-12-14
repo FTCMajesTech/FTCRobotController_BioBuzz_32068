@@ -77,9 +77,9 @@ public class FCD extends OpMode {
         follower.update(); */
 
         DrivePowers powers = ManualDrive.fieldCentric(
-                -gamepad1.left_stick_x * maxSpeed,
+                gamepad1.left_stick_x * maxSpeed,
                 gamepad1.left_stick_y * maxSpeed,
-                -gamepad1.right_stick_x * maxSpeed,
+                gamepad1.right_stick_x * maxSpeed,
                 follower.pose().heading()
         );
         ManualDrive.driveOrHold(follower, powers);
