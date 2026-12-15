@@ -29,6 +29,8 @@ public class FCD extends OpMode {
     //IMU for field-centric driving
     private IMU imu;
 
+    private double headingOffset = 0;
+
 
     @Override
     public void init() {
@@ -68,19 +70,17 @@ public class FCD extends OpMode {
 
     @Override
     public void loop() {
-        // drive controls
-       /* double forward = -gamepad1.left_stick_y;
-        double lateral = -gamepad1.left_stick_x;
-        double turn = -gamepad1.right_stick_x;
-
-        follower.manual(forward, lateral, turn);
-        follower.update(); */
+        // Drive controls
+        if (gamepad1.xWasPressed()) {
+            headingOffset = -follower.pose().heading();
+        }
 
         DrivePowers powers = ManualDrive.fieldCentric(
-                gamepad1.left_stick_x * maxSpeed,
-                gamepad1.left_stick_y * maxSpeed,
-                gamepad1.right_stick_x * maxSpeed,
-                follower.pose().heading()
+                -gamepad1.left_stick_y * maxSpeed,
+                -gamepad1.left_stick_x * maxSpeed,
+                -gamepad1.right_stick_x * maxSpeed,
+                follower.pose().heading(),
+                headingOffset
         );
         ManualDrive.driveOrHold(follower, powers);
         follower.update();

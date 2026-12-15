@@ -182,6 +182,7 @@ public class REDTOPSOLO extends OpMode {
                         follow(follower, path5()),
                         flowerActive(),                 // flower intake goes down as path 6 starts
                         follow(follower, path6()),
+                        flowerStow(),
                         follow(follower, path7()),
                         follow(follower, path8())
                 )
