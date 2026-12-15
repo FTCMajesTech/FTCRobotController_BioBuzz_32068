@@ -20,8 +20,8 @@ public class Intake {
     public static double TRANSFER_POWER = 1.0;   // 100%
 
     // ---- PLACEHOLDER servo positions: each servo has its own, find them by testing ----
-    public static double FR_STOWED = 0.99;
-    public static double FL_STOWED = 0.01;
+    public static double FR_STOWED = 0.95;
+    public static double FL_STOWED = 0.05;
     public static double FR_ACTIVE = 0.6;
     public static double FL_ACTIVE = 0.4;
 
