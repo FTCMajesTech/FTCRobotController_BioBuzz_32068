@@ -33,6 +33,11 @@ public class Vision {
     public static String LIMELIGHT_NAME = "limelight";
     public static String TILT_SERVO_NAME = "limeservo";   // CHANGED 12/14: matches the Driver Station config
 
+    // NEW 12/14: the Limelight is mounted upside down on purpose. That flips its left/right (tx)
+    // and up/down (ty) readings, so we flip them back here. Leave the Limelight's own
+    // Orientation setting on NORMAL, or they get flipped twice.
+    public static boolean CAMERA_UPSIDE_DOWN = true;
+
     // ---- Limelight pipelines (slots set up in the Limelight web page) ----
     public static int APRILTAG_PIPELINE = 0;
 
@@ -164,6 +169,16 @@ public class Vision {
     /** The raw Limelight result, for test telemetry. May be null. */
     public LLResult getLastResult() { return lastResult; }
 
+    /** NEW 12/14: one tag's left/right angle, corrected for the upside-down camera. + = tag is to the right. */
+    public static double tagTx(LLResultTypes.FiducialResult tag) {
+        return CAMERA_UPSIDE_DOWN ? -tag.getTargetXDegrees() : tag.getTargetXDegrees();
+    }
+
+    /** NEW 12/14: one tag's up/down angle, corrected for the upside-down camera. + = tag is above center. */
+    public static double tagTy(LLResultTypes.FiducialResult tag) {
+        return CAMERA_UPSIDE_DOWN ? -tag.getTargetYDegrees() : tag.getTargetYDegrees();
+    }
+
     /** Straight-line distance from the camera lens to one tag, in inches. -1 if 3D data is missing. */
     public static double tagDistanceInches(LLResultTypes.FiducialResult tag) {
         Pose3D pose = tag.getTargetPoseCameraSpace();
@@ -221,8 +236,8 @@ public class Vision {
             int id = tag.getFiducialId();
             if (id < baseId || id > baseId + 3 || n >= 4) continue;
             spot[n] = tagSpot(id - baseId);
-            val[n][0] = tag.getTargetXDegrees();
-            val[n][1] = tag.getTargetYDegrees();
+            val[n][0] = tagTx(tag);   // CHANGED 12/14: corrected for the upside-down camera
+            val[n][1] = tagTy(tag);
             Pose3D pose = tag.getTargetPoseCameraSpace();
             if (pose != null) {
                 Position p = pose.getPosition().toUnit(DistanceUnit.INCH);

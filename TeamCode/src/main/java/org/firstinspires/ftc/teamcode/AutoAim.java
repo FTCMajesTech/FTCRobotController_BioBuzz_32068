@@ -6,8 +6,6 @@ package org.firstinspires.ftc.teamcode;
 
 import com.pedropathing.follower.Follower;
 
-import org.firstinspires.ftc.teamcode.pedro.Constants;
-
 /**
  * How it works:
  *   1. When the Limelight sees the CELL, it says how far left/right it is (tx, in degrees).
@@ -24,8 +22,13 @@ public class AutoAim {
     // ---- Tuning ----
     public static double AIM_TOLERANCE_DEG = 1.5;   // "aimed" when within this many degrees of the target
     public static double TX_OFFSET_DEG = 0.0;       // trim: if shots always land left/right, adjust this
-    public static double MAX_TURN_POWER = 0.6;      // cap so auto-aim never spins too hard
-    public static double kD = 0.0;                  // damping: raise if the robot overshoots and wiggles
+    // CHANGED 12/14: was Pedro's auto heading gain (4.38) and 0.6 max power, which was too fast.
+    public static double kP = 1.5;                  // turn power per radian of error (10 deg -> about 0.26 power)
+    public static double MAX_TURN_POWER = 0.35;     // cap so auto-aim never spins too hard
+    public static double kD = 0.05;                 // damping: slows the turn as it gets close. Raise if it overshoots
+    // NEW 12/14: the camera's answer is always a little old. This makes up for the robot
+    // having already turned a bit since the picture was taken (a cause of overshooting).
+    public static double CAMERA_LATENCY_MS = 40;
     public static double MAX_STALENESS_MS = 100;    // ignore camera results older than this
     public static double LOST_TIMEOUT_MS = 500;     // keep using the last target this long after losing the tags
 
@@ -41,7 +44,10 @@ public class AutoAim {
         if (vision.hasTarget() && vision.getStalenessMs() <= MAX_STALENESS_MS) {
             // tx > 0 means the CELL is to the right. Turning right makes the heading smaller.
             double txRad = Math.toRadians(vision.getTargetTxDeg() + TX_OFFSET_DEG);
-            targetHeading = wrap(heading - txRad);
+            // CHANGED 12/14: use where the robot was pointing when the picture was taken, not now
+            double ageSec = (vision.getStalenessMs() + CAMERA_LATENCY_MS) / 1000.0;
+            double headingAtPicture = heading - follower.velocity().omega * ageSec;
+            targetHeading = wrap(headingAtPicture - txRad);
             haveTarget = true;
             lastSeenMs = now;
         } else if (haveTarget && now - lastSeenMs > LOST_TIMEOUT_MS) {
@@ -56,8 +62,8 @@ public class AutoAim {
     public double turnPower(Follower follower) {
         double error = getHeadingErrorRad(follower);
         double omega = follower.velocity().omega;   // how fast we're already turning (rad/s)
-        // Same heading controller Pedro uses in auto (tuned with AutoTune), plus optional damping
-        double power = Constants.foresightConfig.headingFeedback.get().calculate(0, error) - kD * omega;
+        // CHANGED 12/14: our own gentler gain instead of Pedro's auto heading gain
+        double power = kP * error - kD * omega;
         return Math.max(-MAX_TURN_POWER, Math.min(MAX_TURN_POWER, power));
     }
 

@@ -88,8 +88,8 @@ public class LimelightTagTest extends OpMode {
                     double d = Vision.tagDistanceInches(tag);
                     telemetry.addLine(String.format("  ID %d   tx %.1f   ty %.1f   dist %s",
                             tag.getFiducialId(),
-                            tag.getTargetXDegrees(),
-                            tag.getTargetYDegrees(),
+                            Vision.tagTx(tag),   // CHANGED 12/14: corrected for the upside-down camera
+                            Vision.tagTy(tag),
                             d > 0 ? String.format("%.1f in", d) : "no 3D"));
                 }
             }
