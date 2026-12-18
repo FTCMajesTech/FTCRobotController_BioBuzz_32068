@@ -4,6 +4,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
+import com.qualcomm.robotcore.hardware.Servo;   // NEW 12/17: ramp servo
 import com.qualcomm.robotcore.hardware.VoltageSensor;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
@@ -49,6 +50,13 @@ public class Shooter {
     // NEW: ---- Shot detection (for tuning stats) ----
     public static double SHOT_DIP = 150;              // a drop this far below target while ready counts as a shot
 
+    // NEW 12/17: ---- Ramp servo (sets the gap for Pollen or Nectar) ----
+    public static String RAMP_SERVO_NAME = "limeservo";  // the servo that used to tilt the Limelight
+    public static double RAMP_POLLEN = 0.41;             // measured 12/17
+    public static double RAMP_NECTAR = 0.69;             // measured 12/17
+    public static double RAMP_MOVE_MS = 250;             // time allowed for the servo to finish moving. Tune it down later.
+    public enum Ramp { POLLEN, NECTAR }
+
     // ---- Internals ----
     private static final double VELOCITY_FILTER = 0.5;   // 0 = no smoothing, closer to 1 = more smoothing (ready check only)
     private static final double VOLTAGE_READ_MS = 250;   // reading battery voltage is slow, so only do it 4x a second
@@ -88,6 +96,36 @@ public class Shooter {
 
         readVoltage();
         voltageTimer.reset();
+
+        // NEW 12/17: ramp servo. Starts at the NECTAR position (the bigger gap) for safety:
+        // a Pollen in the Nectar gap just shoots weak, but a Nectar in the Pollen gap can jam.
+        // NOTE: the servo moves to this position at INIT.
+        rampServo = hardwareMap.get(Servo.class, RAMP_SERVO_NAME);
+        setRamp(Ramp.NECTAR);
+    }
+
+    // ================= Ramp (NEW 12/17) =================
+
+    private Servo rampServo;
+    private Ramp ramp = null;
+    private final ElapsedTime rampTimer = new ElapsedTime();
+
+    /** Move the ramp for a ball type. Does nothing if it's already there. */
+    public void setRamp(Ramp newRamp) {
+        if (newRamp == ramp) return;
+        ramp = newRamp;
+        rampServo.setPosition(newRamp == Ramp.POLLEN ? RAMP_POLLEN : RAMP_NECTAR);
+        rampTimer.reset();
+    }
+
+    public void rampForPollen() { setRamp(Ramp.POLLEN); }
+    public void rampForNectar() { setRamp(Ramp.NECTAR); }
+
+    public Ramp getRamp() { return ramp; }
+
+    /** True once the ramp has had RAMP_MOVE_MS to finish its last move. Don't shoot before this. */
+    public boolean isRampReady() {
+        return rampTimer.milliseconds() >= RAMP_MOVE_MS;
     }
 
     // ================= Commands =================

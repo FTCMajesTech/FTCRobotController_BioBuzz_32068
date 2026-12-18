@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 // =====================================================================================
-// NEW FILE 12/14: test OpMode for the Limelight AprilTag setup and the tilt servo.
+// NEW FILE 12/14: test OpMode for the Limelight AprilTag setup.
 // =====================================================================================
 
 import android.annotation.SuppressLint;
@@ -16,13 +16,12 @@ import java.util.List;
 /**
  * CONTROLS (gamepad 1)
  *   During INIT:  B = red alliance,  X = blue alliance
- *   Dpad up/down .... tilt the camera up/down a step (hold LEFT BUMPER for tiny steps)
+ *   (CHANGED 12/17: the camera no longer tilts, so there are no tilt controls.)
  *
  * The robot does not drive in this OpMode. Push it around by hand.
  *
  * WHAT TO DO
- *   1. Point the robot at the HIVE. Tilt the camera until our upward CELL's tags are near
- *      the middle of the image. Write down "Tilt servo" and put it in Vision.TILT_AIM.
+ *   1. Point the robot at the HIVE and check our upward CELL's tags are detected.
  *   2. Try close, medium and far spots you'd shoot from. Note where tags drop out of view.
  *   3. Measure the real distance with a tape measure at a few spots and compare to
  *      "Target distance" (lens to tags, straight line).
@@ -48,17 +47,10 @@ public class LimelightTagTest extends OpMode {
     @SuppressLint("DefaultLocale")
     @Override
     public void loop() {
-        // ---- Tilt adjustment ----
-        double step = gamepad1.left_bumper ? 0.002 : 0.01;
-        // CHANGED 12/14: dpad was backwards. Lower servo number = camera up, so use tiltBy().
-        if (gamepad1.dpadUpWasPressed()) vision.tiltBy(step);
-        if (gamepad1.dpadDownWasPressed()) vision.tiltBy(-step);
-
         vision.update();
 
         // ---- Chosen target ----
         telemetry.addData("Alliance", vision.getAlliance());
-        telemetry.addData("Tilt servo", "%.3f", vision.getTilt());
         telemetry.addLine();
         if (vision.hasTarget()) {
             int base = vision.getTargetCellBaseId();

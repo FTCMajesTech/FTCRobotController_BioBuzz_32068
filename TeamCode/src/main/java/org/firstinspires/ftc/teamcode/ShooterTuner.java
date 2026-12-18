@@ -14,6 +14,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Hold B .......... kV test: runs the motor at a fixed power with no speed control
  *   Right bumper .... after a kV test, copy the measured kV into the live setting
  *   Right trigger ... run the transfer to feed balls through (test shots)
+ *   Left trigger .... NEW 12/17: hold = ramp in POLLEN position. Let go = NECTAR position.
  *   Back ............ reset shot stats
  *
  * Settings changed here only last until the OpMode stops.
@@ -103,6 +104,13 @@ public class ShooterTuner extends OpMode {
             shooter.resetShotStats();
         }
 
+        // ---- NEW 12/17: ramp position ----
+        if (gamepad1.left_trigger > 0.2) {
+            shooter.rampForPollen();
+        } else {
+            shooter.rampForNectar();
+        }
+
         // ---- Feed balls ----
         if (gamepad1.right_trigger > 0.2) {
             intake.transferOn();
@@ -118,6 +126,8 @@ public class ShooterTuner extends OpMode {
         telemetry.addData("Power", "%.3f", shooter.getPower());
         telemetry.addData("Battery", "%.2f V", shooter.getVoltage());
         telemetry.addData("READY", shooter.isReady());
+        telemetry.addData("Ramp (hold L trigger = Pollen)", "%s%s",   // NEW 12/17
+                shooter.getRamp(), shooter.isRampReady() ? "" : "  (moving...)");
         telemetry.addLine();
         telemetry.addData("Editing (dpad L/R)", selected);
         telemetry.addData((selected == Setting.KS ? "> " : "  ") + "kS", "%.4f", Shooter.kS);

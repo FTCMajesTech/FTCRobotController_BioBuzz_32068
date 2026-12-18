@@ -31,6 +31,12 @@ public class FCD extends OpMode {
 
     private double headingOffset = 0;
 
+    // NEW 12/14: which Pedro heading counts as "forward" (away from the drivers) for each alliance.
+    // Field-centric driving is set up from these at START, so no X press is needed.
+    public static double RED_FORWARD_HEADING_DEG = 0;
+    public static double BLUE_FORWARD_HEADING_DEG = 180;
+    private boolean poseRestored = false;
+
     // NEW 12/14: Limelight + auto-aim (hold RIGHT TRIGGER)
     private Vision vision;
     private AutoAim autoAim;
@@ -47,9 +53,19 @@ public class FCD extends OpMode {
 
         shooter = new Shooter(hardwareMap);
 
-        // NEW 12/14: starts the Limelight and moves the camera tilt servo to the aim position
+        // NEW 12/14: starts the Limelight (CHANGED 12/17: no tilt servo anymore)
         vision = new Vision(hardwareMap);
         autoAim = new AutoAim();
+
+        // NEW 12/14: continue from the last saved pose (position, heading, alliance). It comes from
+        // the auto that just ran, or from the last FCD run if FCD was stopped and restarted.
+        // The follower was just created above, so its pose starts at zero until we set it.
+        if (PoseStorage.hasPose()) {
+            follower.setPose(PoseStorage.getPose());
+            vision.setAlliance(PoseStorage.getAlliance());
+            poseRestored = true;
+            PoseStorage.clear();   // use it once only
+        }
 
 
         //initialize the IMU
@@ -75,6 +91,13 @@ public class FCD extends OpMode {
         if (gamepad1.bWasPressed()) vision.setAlliance(Vision.Alliance.RED);
         if (gamepad1.xWasPressed()) vision.setAlliance(Vision.Alliance.BLUE);
         telemetry.addData("Alliance (B = red, X = blue)", vision.getAlliance());
+        // NEW 12/14: shows whether field-centric will come from the auto or from how the robot is placed
+        if (poseRestored) {
+            Pose p = follower.pose();
+            telemetry.addData("Saved pose (auto or last TeleOp)", "x %.1f  y %.1f  heading %.0f deg", p.x(), p.y(), Math.toDegrees(p.heading()));
+        } else {
+            telemetry.addLine("No saved pose: place the robot facing AWAY from the drivers");
+        }
         telemetry.update();
     }
 
@@ -82,11 +105,23 @@ public class FCD extends OpMode {
     public void start() {
         imu.resetYaw();
 
+        // NEW 12/14: set up field-centric automatically (X still works as a manual reset)
+        double forwardDeg = (vision.getAlliance() == Vision.Alliance.RED)
+                ? RED_FORWARD_HEADING_DEG : BLUE_FORWARD_HEADING_DEG;
+        double forwardRad = Math.toRadians(forwardDeg);
+        if (!poseRestored) {
+            // No auto ran: assume the robot was placed facing away from the drivers
+            follower.setHeading(forwardRad);
+        }
+        // Pushing the stick forward now drives toward the alliance's "forward" heading
+        headingOffset = -forwardRad;
     }
 
     @Override
     public void loop() {
         // Drive controls
+        // X = BACKUP heading reset: point the robot straight AWAY from the drivers, then press X.
+        // That direction becomes "forward" for field-centric. Use it if the saved pose is ever lost.
         if (gamepad1.xWasPressed()) {
             headingOffset = -follower.pose().heading();
         }
@@ -144,6 +179,10 @@ public class FCD extends OpMode {
         telemetry.addData("Robot X", robotPose.x());
         telemetry.addData("Robot Y", robotPose.y());
         telemetry.addData("Robot Heading", Math.toDegrees(robotPose.heading()));
+
+        // NEW 12/14: keep saving the pose, so restarting FCD mid-match continues from here.
+        // Backup if the pose is ever lost: point the robot away from the drivers and press X.
+        PoseStorage.save(follower.pose(), vision.getAlliance());
 
         // NEW 12/14: auto-aim telemetry
         telemetry.addLine();

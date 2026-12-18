@@ -1,7 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 // =====================================================================================
-// NEW FILE 12/14: Limelight + tilt servo. Finds our alliance's HIVE AprilTags and
+// NEW FILE 12/14: Limelight. Finds our alliance's HIVE AprilTags and
 // reports where the upward CELL is (left/right angle and distance).
 // =====================================================================================
 
@@ -9,8 +9,6 @@ import com.qualcomm.hardware.limelightvision.LLResult;
 import com.qualcomm.hardware.limelightvision.LLResultTypes;
 import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
-import com.qualcomm.robotcore.hardware.Servo;
-import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
@@ -31,7 +29,8 @@ public class Vision {
 
     // ---- Hardware names (must match the Driver Station robot configuration) ----
     public static String LIMELIGHT_NAME = "limelight";
-    public static String TILT_SERVO_NAME = "limeservo";   // CHANGED 12/14: matches the Driver Station config
+    // CHANGED 12/17: the Limelight no longer has a tilt servo. That servo ("limeservo") now
+    // moves the shooter ramp, and is controlled by Shooter.java. The camera is fixed in place.
 
     // NEW 12/14: the Limelight is mounted upside down on purpose. That flips its left/right (tx)
     // and up/down (ty) readings, so we flip them back here. Leave the Limelight's own
@@ -41,11 +40,6 @@ public class Vision {
     // ---- Limelight pipelines (slots set up in the Limelight web page) ----
     public static int APRILTAG_PIPELINE = 0;
 
-    // ---- Tilt servo positions (FIND THESE with LimelightTagTest) ----
-    // CHANGED 12/14: measured on the robot. LOWER number = camera tilts UP.
-    public static double TILT_AIM = 0.41;     // CHANGED 12/14: 0.41 sees the tags at close, medium and far spots
-    public static double TILT_MIN = 0.41;     // highest the camera can point (smallest servo number)
-    public static double TILT_MAX = 0.69;     // lowest the camera can point (largest servo number)
 
     // NEW 12/14: ---- Tag layout on each CELL sticker (measured on the field) ----
     // The 4 tags sit in one row: [base] [base+1] | bar | [base+2] [base+3]
@@ -57,10 +51,8 @@ public class Vision {
     public enum Alliance { RED, BLUE }
 
     private final Limelight3A limelight;
-    private final Servo tiltServo;
 
     private Alliance alliance = Alliance.RED;
-    private double tiltPosition = TILT_AIM;
 
     // ---- Latest results ----
     private boolean hasTarget = false;
@@ -74,13 +66,10 @@ public class Vision {
 
     public Vision(HardwareMap hardwareMap) {
         limelight = hardwareMap.get(Limelight3A.class, LIMELIGHT_NAME);
-        tiltServo = hardwareMap.get(Servo.class, TILT_SERVO_NAME);
 
         limelight.setPollRateHz(100);               // ask for new results up to 100 times a second
         limelight.pipelineSwitch(APRILTAG_PIPELINE);
         limelight.start();                          // results are never valid without start()
-
-        setTilt(TILT_AIM);
     }
 
     // ================= Settings =================
@@ -88,23 +77,10 @@ public class Vision {
     public void setAlliance(Alliance alliance) { this.alliance = alliance; }
     public Alliance getAlliance() { return alliance; }
 
-    /** Point the camera up at the HIVE and use the AprilTag pipeline. */
+    /** Use the AprilTag pipeline. (CHANGED 12/17: no tilt servo anymore.) */
     public void aimMode() {
         limelight.pipelineSwitch(APRILTAG_PIPELINE);
-        setTilt(TILT_AIM);
     }
-
-    /** NEW 12/14: tilt the camera up (positive) or down (negative) by a servo step. Lower number = up. */
-    public void tiltBy(double upStep) {
-        setTilt(tiltPosition - upStep);
-    }
-
-    public void setTilt(double position) {
-        tiltPosition = Range.clip(position, TILT_MIN, TILT_MAX);
-        tiltServo.setPosition(tiltPosition);
-    }
-
-    public double getTilt() { return tiltPosition; }
 
     public void stop() { limelight.stop(); }
 
