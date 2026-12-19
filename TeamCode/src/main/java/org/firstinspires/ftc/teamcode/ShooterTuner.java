@@ -8,13 +8,21 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *
  * CONTROLS (gamepad 1)
  *   A ............... flywheel on / off
- *   Dpad up/down .... target speed +/- 100 ticks/sec  (hold LEFT BUMPER for +/- 10)
+ *   Dpad up/down .... CHANGED 12/18: speed for the CURRENT ball (Pollen if L trigger held,
+ *                     otherwise Nectar) +/- 100 ticks/sec (hold LEFT BUMPER for +/- 10)
  *   Dpad left/right . pick which setting to change (kS, kV, kP, ready tolerance)
  *   Y / X ........... raise / lower the picked setting (hold LEFT BUMPER for smaller steps)
  *   Hold B .......... kV test: runs the motor at a fixed power with no speed control
  *   Right bumper .... after a kV test, copy the measured kV into the live setting
  *   Right trigger ... run the transfer to feed balls through (test shots)
- *   Left trigger .... NEW 12/17: hold = ramp in POLLEN position. Let go = NECTAR position.
+ *   Left trigger .... CHANGED 12/18: hold = POLLEN mode (Pollen ramp + Pollen speed).
+ *                     Let go = NECTAR mode. Switching shows how long the speed change takes.
+ *
+ * NEW 12/17: TUNING THE RAMP POSITIONS
+ *   Pick "Ramp POLLEN pos" or "Ramp NECTAR pos" with dpad left/right, then Y / X to move it
+ *   (hold LEFT BUMPER for tiny steps). The ramp moves live while you're in that position:
+ *   hold the left trigger to see/tune the Pollen spot, let go to see/tune the Nectar spot.
+ *   Write the final numbers into Shooter.RAMP_POLLEN and Shooter.RAMP_NECTAR.
  *   Back ............ reset shot stats
  *
  * Settings changed here only last until the OpMode stops.
@@ -36,7 +44,12 @@ public class ShooterTuner extends OpMode {
     private Intake intake;
 
     private boolean flywheelOn = false;
-    private double target = Shooter.DEFAULT_VELOCITY;
+    // NEW 12/18: ball mode and speed-change timing
+    private Shooter.Ramp ballMode = Shooter.Ramp.NECTAR;
+    private final com.qualcomm.robotcore.util.ElapsedTime switchTimer = new com.qualcomm.robotcore.util.ElapsedTime();
+    private boolean switching = false;
+    private double lastSwitchMs = 0;
+    private String lastSwitchName = "none yet";
 
     // kV test
     private static final double KV_TEST_POWER = 0.7;   // at 12 V
@@ -44,7 +57,7 @@ public class ShooterTuner extends OpMode {
     private double kvTestVelocity = 0;
 
     // Which setting the Y/X buttons change
-    private enum Setting { KS, KV, KP, TOLERANCE }
+    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER }   // CHANGED 12/18: added brake power
     private Setting selected = Setting.KP;
 
     @Override
@@ -65,11 +78,26 @@ public class ShooterTuner extends OpMode {
             flywheelOn = !flywheelOn;
         }
 
-        // ---- Target speed ----
+        // ---- NEW 12/18: ball mode (left trigger) ----
+        Shooter.Ramp newMode = gamepad1.left_trigger > 0.2 ? Shooter.Ramp.POLLEN : Shooter.Ramp.NECTAR;
+        if (newMode != ballMode) {
+            lastSwitchName = ballMode + " -> " + newMode;
+            ballMode = newMode;
+            switching = flywheelOn;      // time how long until READY at the new speed
+            switchTimer.reset();
+        }
+
+        // ---- Speed for the current ball (CHANGED 12/18) ----
         double targetStep = fine ? 10 : 100;
-        if (gamepad1.dpadUpWasPressed()) target += targetStep;
-        if (gamepad1.dpadDownWasPressed()) target -= targetStep;
-        target = Math.max(0, Math.min(Shooter.FREE_SPEED, target));
+        double change = 0;
+        if (gamepad1.dpadUpWasPressed()) change = targetStep;
+        if (gamepad1.dpadDownWasPressed()) change = -targetStep;
+        if (ballMode == Shooter.Ramp.POLLEN) {
+            Shooter.POLLEN_VELOCITY = Math.max(0, Math.min(Shooter.FREE_SPEED, Shooter.POLLEN_VELOCITY + change));
+        } else {
+            Shooter.NECTAR_VELOCITY = Math.max(0, Math.min(Shooter.FREE_SPEED, Shooter.NECTAR_VELOCITY + change));
+        }
+        double target = Shooter.speedFor(ballMode);
 
         // ---- Pick and change a setting ----
         Setting[] settings = Setting.values();
@@ -92,8 +120,13 @@ public class ShooterTuner extends OpMode {
                 measuredKv = (KV_TEST_POWER - Shooter.kS) / kvTestVelocity;
             }
         } else {
+            shooter.setRamp(ballMode);                                    // CHANGED 12/18
             shooter.setTargetVelocity(flywheelOn ? target : 0);
             shooter.update();
+            if (switching && shooter.isReady()) {                          // NEW 12/18
+                switching = false;
+                lastSwitchMs = switchTimer.milliseconds();
+            }
         }
 
         if (gamepad1.rightBumperWasPressed() && measuredKv > 0) {
@@ -102,13 +135,6 @@ public class ShooterTuner extends OpMode {
 
         if (gamepad1.backWasPressed()) {
             shooter.resetShotStats();
-        }
-
-        // ---- NEW 12/17: ramp position ----
-        if (gamepad1.left_trigger > 0.2) {
-            shooter.rampForPollen();
-        } else {
-            shooter.rampForNectar();
         }
 
         // ---- Feed balls ----
@@ -120,13 +146,20 @@ public class ShooterTuner extends OpMode {
 
         // ---- Telemetry ----
         telemetry.addData("Flywheel", flywheelOn ? "ON" : "off");
+        // NEW 12/18
+        telemetry.addData("BALL MODE (hold L trigger = Pollen)", ballMode);
+        telemetry.addData("  Nectar speed", "%.0f%s", Shooter.NECTAR_VELOCITY, ballMode == Shooter.Ramp.NECTAR ? "   <- active" : "");
+        telemetry.addData("  Pollen speed", "%.0f%s", Shooter.POLLEN_VELOCITY, ballMode == Shooter.Ramp.POLLEN ? "   <- active" : "");
+        telemetry.addData("Last speed change", switching ? "changing..." :
+                String.format("%s took %.0f ms", lastSwitchName, lastSwitchMs));
+        if (shooter.getPower() < 0) telemetry.addLine("  BRAKING");
         telemetry.addData("Target", "%.0f ticks/s  (%.0f RPM)", target, Shooter.ticksPerSecToRpm(target));
         telemetry.addData("Actual", "%.0f ticks/s  (%.0f RPM)", shooter.getVelocity(), shooter.getRpm());
         telemetry.addData("Error", "%.0f", shooter.getError());
         telemetry.addData("Power", "%.3f", shooter.getPower());
         telemetry.addData("Battery", "%.2f V", shooter.getVoltage());
         telemetry.addData("READY", shooter.isReady());
-        telemetry.addData("Ramp (hold L trigger = Pollen)", "%s%s",   // NEW 12/17
+        telemetry.addData("Ramp", "%s%s",   // NEW 12/17
                 shooter.getRamp(), shooter.isRampReady() ? "" : "  (moving...)");
         telemetry.addLine();
         telemetry.addData("Editing (dpad L/R)", selected);
@@ -134,6 +167,10 @@ public class ShooterTuner extends OpMode {
         telemetry.addData((selected == Setting.KV ? "> " : "  ") + "kV", "%.7f", Shooter.kV);
         telemetry.addData((selected == Setting.KP ? "> " : "  ") + "kP", "%.5f", Shooter.kP);
         telemetry.addData((selected == Setting.TOLERANCE ? "> " : "  ") + "Ready tolerance", "%.0f", Shooter.READY_TOLERANCE);
+        // NEW 12/17: ramp servo positions
+        telemetry.addData((selected == Setting.RAMP_POLLEN ? "> " : "  ") + "Ramp POLLEN pos (L trigger)", "%.3f", Shooter.RAMP_POLLEN);
+        telemetry.addData((selected == Setting.RAMP_NECTAR ? "> " : "  ") + "Ramp NECTAR pos", "%.3f", Shooter.RAMP_NECTAR);
+        telemetry.addData((selected == Setting.BRAKE_POWER ? "> " : "  ") + "Brake power", "%.2f", Shooter.BRAKE_POWER);   // NEW 12/18
         telemetry.addLine();
         telemetry.addData("kV test speed (hold B)", "%.0f ticks/s", kvTestVelocity);
         telemetry.addData("Measured kV (R bumper to use)", "%.7f", measuredKv);
@@ -165,6 +202,18 @@ public class ShooterTuner extends OpMode {
                 break;
             case TOLERANCE:
                 Shooter.READY_TOLERANCE = Math.max(5, Shooter.READY_TOLERANCE + direction * 10 * scale);
+                break;
+            // NEW 12/17: 0.01 per press, 0.001 with LEFT BUMPER held
+            case RAMP_POLLEN:
+                Shooter.RAMP_POLLEN = Math.max(0, Math.min(1, Shooter.RAMP_POLLEN + direction * 0.01 * scale));
+                shooter.refreshRamp();
+                break;
+            case RAMP_NECTAR:
+                Shooter.RAMP_NECTAR = Math.max(0, Math.min(1, Shooter.RAMP_NECTAR + direction * 0.01 * scale));
+                shooter.refreshRamp();
+                break;
+            case BRAKE_POWER:   // NEW 12/18
+                Shooter.BRAKE_POWER = Math.max(0, Math.min(0.5, Shooter.BRAKE_POWER + direction * 0.05 * scale));
                 break;
         }
     }

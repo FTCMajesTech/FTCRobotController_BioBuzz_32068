@@ -35,7 +35,20 @@ public class Shooter {
     public static final double FREE_SPEED = 2800;     // ticks/sec, no load, 12 V. Real max under load is lower.
 
     // ---- Default speed (used by spinUp() until the Limelight distance table exists) ----
-    public static double DEFAULT_VELOCITY = 1650;     // ticks/sec. Same as the old TARGET_VELOCITY. Retune with ShooterTuner.
+    public static double DEFAULT_VELOCITY = 1650;     // CHANGED 12/18: no longer used by spinUp(). See POLLEN/NECTAR_VELOCITY.
+
+    // NEW 12/18: ---- Speed for each ball type (measured from one test spot) ----
+    // Pollen is lighter and grips fully at its ramp position, so it needs a lower speed.
+    // Later these become distance -> speed tables (one per ball) using the Limelight.
+    public static double NECTAR_VELOCITY = 1250;      // ticks/sec, with RAMP_NECTAR
+    public static double POLLEN_VELOCITY = 1130;      // ticks/sec, with RAMP_POLLEN
+
+    // NEW 12/18: ---- Braking ----
+    // When switching from Nectar speed down to Pollen speed, the heavy flywheel would take a long
+    // time to coast down. If it's more than BRAKE_THRESHOLD too fast, apply a little reverse power.
+    public static boolean USE_BRAKING = true;
+    public static double BRAKE_THRESHOLD = 50;        // ticks/sec above target before braking starts
+    public static double BRAKE_POWER = 0.2;           // how hard to brake (0 to 1). Keep this gentle.
 
     // NEW: ---- Control gains (TUNE THESE with ShooterTuner) ----
     public static double kS = 0.08;                    // power needed just to get the wheel turning (friction)
@@ -52,8 +65,8 @@ public class Shooter {
 
     // NEW 12/17: ---- Ramp servo (sets the gap for Pollen or Nectar) ----
     public static String RAMP_SERVO_NAME = "limeservo";  // the servo that used to tilt the Limelight
-    public static double RAMP_POLLEN = 0.41;             // measured 12/17
-    public static double RAMP_NECTAR = 0.69;             // measured 12/17
+    public static double RAMP_POLLEN = 0.44;             // CHANGED 12/18: tuned (0.45 slipped and was inconsistent)
+    public static double RAMP_NECTAR = 0.69;             // tuned 12/18
     public static double RAMP_MOVE_MS = 250;             // time allowed for the servo to finish moving. Tune it down later.
     public enum Ramp { POLLEN, NECTAR }
 
@@ -121,6 +134,23 @@ public class Shooter {
     public void rampForPollen() { setRamp(Ramp.POLLEN); }
     public void rampForNectar() { setRamp(Ramp.NECTAR); }
 
+    /** NEW 12/18: set BOTH the ramp and the flywheel speed for a ball type. Call update() every loop. */
+    public void setForBall(Ramp ball) {
+        setRamp(ball);
+        setTargetVelocity(speedFor(ball));
+    }
+
+    /** NEW 12/18: the flywheel speed for a ball type. */
+    public static double speedFor(Ramp ball) {
+        return ball == Ramp.POLLEN ? POLLEN_VELOCITY : NECTAR_VELOCITY;
+    }
+
+    /** NEW 12/17: re-send the current ramp position. Use after changing RAMP_POLLEN or RAMP_NECTAR live. */
+    public void refreshRamp() {
+        if (ramp == null) return;
+        rampServo.setPosition(ramp == Ramp.POLLEN ? RAMP_POLLEN : RAMP_NECTAR);
+    }
+
     public Ramp getRamp() { return ramp; }
 
     /** True once the ramp has had RAMP_MOVE_MS to finish its last move. Don't shoot before this. */
@@ -143,7 +173,8 @@ public class Shooter {
 
     /** Spin to the default speed. */
     public void spinUp() {
-        setTargetVelocity(DEFAULT_VELOCITY);
+        // CHANGED 12/18: spin to the speed for whichever ball the ramp is set for
+        setTargetVelocity(speedFor(ramp == null ? Ramp.NECTAR : ramp));
     }
 
     /** KEPT from the old version so existing code still works. Same as setTargetVelocity(). */
@@ -183,8 +214,13 @@ public class Shooter {
 
         double feedforward = (kS + kV * targetVelocity) * (NOMINAL_VOLTAGE / voltage);
         double feedback = kP * (targetVelocity - velocity);
-        // Only push forward: never reverse the flywheel to slow it down, just let it coast.
-        power = Range.clip(feedforward + feedback, 0, 1);
+        if (USE_BRAKING && velocity > targetVelocity + BRAKE_THRESHOLD) {
+            // NEW 12/18: well over target (e.g. just switched Nectar -> Pollen): brake gently
+            power = -BRAKE_POWER;
+        } else {
+            // Normal: only push forward, never reverse
+            power = Range.clip(feedforward + feedback, 0, 1);
+        }
         motor.setPower(power);
 
         boolean wasReady = isReady();
