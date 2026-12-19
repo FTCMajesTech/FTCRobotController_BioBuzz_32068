@@ -19,17 +19,19 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
-@Autonomous(name="REDTOPSOLO", group="Robot")
-public class REDTOPSOLO extends OpMode {
+@Autonomous(name="REDTOPHALF", group="Robot")
+public class REDTOPHALF extends OpMode {
     private Follower follower;
     private Intake intake;
+
+    private AutoActions actions;
 
     private final PoseFactory poseFactory = PoseFactory.degrees();
 
     //---------------- POSES ----------------
     private final Pose start = poseFactory.of(55.75, 7, 90);
-    private final Pose path1 = poseFactory.of(22.75, 10.75, 180);
-    private final Pose path1Control1 = poseFactory.of(49.75, 37.75, 0);
+    private final Pose path1 = poseFactory.of(9.75, 100.75, 0);
+    private final Pose path1Control1 = poseFactory.of(7.75, 55.75, 0);
     private final Pose point2Start = poseFactory.of(22.75, 10.75, 180);
     private final Pose point2 = poseFactory.of(10.75, 7.75, 180);
     private final Pose point3Start = poseFactory.of(10.75, 7.75, 180);
@@ -50,36 +52,6 @@ public class REDTOPSOLO extends OpMode {
         return Paths.curve(start, path1Control1, path1).linear(start, path1);
     }
 
-    public Path path2() {
-        return Paths.line(point2Start, point2).linear(point2Start, point2);
-    }
-
-    public Path path3() {
-        return Paths.curve(point3Start, point3Control1, point3).linear(point3Start, point3);
-    }
-    public Path path4() {
-        return Paths.curve(point3, point4Control1, point4).constant(point4);
-    }
-    public Path path5() {
-        return Paths.line(point4, point5).constant(point5);
-    }
-    public Path path6() {
-        return Paths.line(point6Start, point6).linear(point6Start, point6);
-    }
-    public Path path7() {
-        return Paths.line(point6, point7).reverseTangent();
-    }
-
-    public Path path8() {
-        return Paths.line(point8Start, point8).linear(point8Start, point8);
-    }
-
-
-
-
-
-
-
     // ---------------- COMMANDS ----------------
 
     // Does nothing for `ms` milliseconds, then moves on to the next command
@@ -89,46 +61,6 @@ public class REDTOPSOLO extends OpMode {
                 .setStart(() -> timer.reset())
                 .setExecute(() -> {})
                 .setDone(() -> timer.milliseconds() >= ms)
-                .setEnd(interrupted -> {})
-                .requiring();
-    }
-
-    // Turns the transfer motor on (100%), then finishes right away so the sequence continues
-    private Command transferOn() {
-        return Command.build()
-                .setStart(() -> intake.transferOn())
-                .setExecute(() -> {})
-                .setDone(() -> true)
-                .setEnd(interrupted -> {})
-                .requiring();
-    }
-
-    // Turns the transfer motor off, then finishes right away so the sequence continues
-    private Command transferOff() {
-        return Command.build()
-                .setStart(() -> intake.transferOff())
-                .setExecute(() -> {})
-                .setDone(() -> true)
-                .setEnd(interrupted -> {})
-                .requiring();
-    }
-
-    // Turns the main intake on (100%), then finishes right away so the sequence continues
-    private Command intakeOn() {
-        return Command.build()
-                .setStart(() -> intake.in())
-                .setExecute(() -> {})
-                .setDone(() -> true)
-                .setEnd(interrupted -> {})
-                .requiring();
-    }
-
-    // Turns the main intake off, then finishes right away so the sequence continues
-    private Command intakeOff() {
-        return Command.build()
-                .setStart(() -> intake.stop())
-                .setExecute(() -> {})
-                .setDone(() -> true)
                 .setEnd(interrupted -> {})
                 .requiring();
     }
@@ -172,23 +104,9 @@ public class REDTOPSOLO extends OpMode {
         schedule(
                 sequential(
                         flowerStow(),                   // reset the flower intake at the start
-                        actions.shootPollen(2000),
-                        follow(follower, path1()),
+                        actions.shootPollen(4000),
 
-                        intakeOn(),                     // intake on for path 2
-                        follow(follower, path2()),
-                        intakeOff(),                    // intake off after path 2
-
-                        follow(follower, path3()),
-                        waitMs(2000),
-                        follow(follower, path4()),
-                        waitMs(2000),
-                        follow(follower, path5()),
-                        flowerActive(),                 // flower intake goes down as path 6 starts
-                        follow(follower, path6()),
-                        flowerStow(),
-                        follow(follower, path7()),
-                        follow(follower, path8())
+                        follow(follower, path1())
                 )
         );
     }
