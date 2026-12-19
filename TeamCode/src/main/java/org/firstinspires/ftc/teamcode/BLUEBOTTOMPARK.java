@@ -82,7 +82,7 @@ public class BLUEBOTTOMPARK extends OpMode {
 
         follower = Constants.create(hardwareMap);
 
-        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.RED);
+        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.BLUE);
 
         follower.setPose(start);   // added: tells the follower where the robot starts
     }
