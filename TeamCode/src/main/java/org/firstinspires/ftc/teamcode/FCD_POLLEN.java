@@ -27,7 +27,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 //   LET GO: transfer stops, gate closes GATE_CLOSE_DELAY_MS later, flywheel stops,
 //     ball count resets to 0, back to intaking.
 //   CIRCLE (hold): CHANGED 12/19: same as the right trigger but NO auto-aim (driver turns) and
-//     the DEFAULT Pollen speed (Shooter.POLLEN_VELOCITY). Cross does nothing (no Nectar).
+//     the DEFAULT Pollen speed (Shooter.POLLEN_VELOCITY).
+//   CROSS (hold): NEW 12/19: NECTAR override, to get rid of a Nectar picked up by accident.
+//     Same as Circle (no auto-aim) but with the NECTAR ramp and the default Nectar speed
+//     (Shooter.NECTAR_VELOCITY).
 // =====================================================================================
 @TeleOp(name="FCD_POLLEN", group="Robot")
 public class FCD_POLLEN extends OpMode {
@@ -217,7 +220,9 @@ public class FCD_POLLEN extends OpMode {
         // ---- Simple Pollen shooting (right trigger) ----
         // NEW 12/19: CIRCLE (held) = MANUAL shoot: same as the right trigger but NO auto-aim (driver
         // turns) and the DEFAULT Pollen speed (Shooter.POLLEN_VELOCITY, no Limelight distance).
-        boolean manualShoot = gamepad1.b && !aiming;
+        boolean nectarShoot = gamepad1.a && !aiming;                     // NEW 12/19: CROSS = Nectar override
+        boolean manualShoot = (gamepad1.b || nectarShoot) && !aiming;     // both manual buttons: no aim, default speed
+        Shooter.Ramp ballType = nectarShoot ? Shooter.Ramp.NECTAR : Shooter.Ramp.POLLEN;
         boolean shootHeld = aiming || manualShoot;
         boolean aimedOk = manualShoot || (aiming && autoAim.hasTarget() && autoAim.isAimed(follower));
         long now = System.currentTimeMillis();
@@ -236,14 +241,14 @@ public class FCD_POLLEN extends OpMode {
                     if (!shootHeld) { if (!PRESPIN) shooter.stop(); shooter.closeGate(); shootState = Shoot.IDLE; break; }
                     if (manualShoot) lockedDistance = -1;                                    // NEW 12/19: default speed
                     else if (vision.hasTarget()) lockedDistance = vision.getTargetDistanceIn();   // speed follows distance
-                    shooter.setForBall(Shooter.Ramp.POLLEN, lockedDistance);
+                    shooter.setForBall(ballType, lockedDistance);                // CHANGED 12/19: Pollen or Nectar
                     if (shooter.isReady() && shooter.isRampReady() && aimedOk) {
                         shooter.openGate();                                       // speed now LOCKED
                         shootState = Shoot.SHOOTING;
                     }
                     break;
                 case SHOOTING:
-                    shooter.setForBall(Shooter.Ramp.POLLEN, lockedDistance);
+                    shooter.setForBall(ballType, lockedDistance);
                     if (!shootHeld) { shootState = Shoot.CLOSING; closingStartMs = now; }
                     break;
                 case CLOSING:
@@ -282,7 +287,7 @@ public class FCD_POLLEN extends OpMode {
         telemetry.addData("BALLS", "%d/%d%s", intakeController.getCount(), IntakeController.MAX_BALLS,
                 intakeController.isFull() ? "   FULL" : "");
         telemetry.addData("INTAKE", intakeController.getMode());
-        telemetry.addData("SHOOTER", unjam ? "OUTTAKE (everything)" : shootState.toString() + (manualShoot && shootState != Shoot.IDLE ? "  (MANUAL, no aim)" : ""));
+        telemetry.addData("SHOOTER", unjam ? "OUTTAKE (everything)" : shootState.toString() + (shootState == Shoot.IDLE ? "" : nectarShoot ? "  (NECTAR, no aim)" : manualShoot ? "  (MANUAL, no aim)" : ""));
         if (shootState == Shoot.SPINNING_UP) {
             StringBuilder waiting = new StringBuilder();
             if (!shooter.isReady()) waiting.append(String.format("SPEED %.0f/%.0f  ",
@@ -294,8 +299,8 @@ public class FCD_POLLEN extends OpMode {
             telemetry.addData("WAITING FOR", waiting.length() == 0 ? "nothing - opening" : waiting.toString());
         }
         if (shootingActive) {
-            telemetry.addData("SHOT", "Pollen  %.0f/%.0f  gate %s  %s   speed from %s",
-                    shooter.getVelocity(), shooter.getTargetVelocity(),
+            telemetry.addData("SHOT", "%s  %.0f/%.0f  gate %s  %s   speed from %s",
+                    shooter.getRamp() == Shooter.Ramp.NECTAR ? "NECTAR" : "Pollen", shooter.getVelocity(), shooter.getTargetVelocity(),
                     shooter.isGateOpen() ? "OPEN" : "closed", feeding ? "feeding" : "waiting",
                     lockedDistance >= 0 ? String.format("%.0f in", lockedDistance) : "fixed (no tags)");
         }
