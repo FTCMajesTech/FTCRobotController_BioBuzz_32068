@@ -26,7 +26,8 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 //     NO shot counting: hold until all the balls are out.
 //   LET GO: transfer stops, gate closes GATE_CLOSE_DELAY_MS later, flywheel stops,
 //     ball count resets to 0, back to intaking.
-// Cross and Circle do nothing here (no Nectar).
+//   CIRCLE (hold): CHANGED 12/19: same as the right trigger but NO auto-aim (driver turns) and
+//     the DEFAULT Pollen speed (Shooter.POLLEN_VELOCITY). Cross does nothing (no Nectar).
 // =====================================================================================
 @TeleOp(name="FCD_POLLEN", group="Robot")
 public class FCD_POLLEN extends OpMode {
@@ -73,6 +74,10 @@ public class FCD_POLLEN extends OpMode {
     // Simple Pollen shooting
     public static double SHOOT_TRANSFER_POWER = 0.7;    // transfer while shooting
     public static double GATE_CLOSE_DELAY_MS = 300;     // after letting go: transfer stops, then the gate closes
+    // NEW 12/19: PRE-SPIN. Keep the flywheel spinning at the Pollen speed (gate CLOSED) whenever the
+    // robot has at least one ball, so it's already at speed when the trigger is pulled.
+    // false = flywheel only spins while the trigger is held (slower, saves battery).
+    public static boolean PRESPIN = true;
     private enum Shoot { IDLE, SPINNING_UP, SHOOTING, CLOSING }
     private Shoot shootState = Shoot.IDLE;
     private long closingStartMs = 0;
@@ -210,16 +215,27 @@ public class FCD_POLLEN extends OpMode {
         wasUnjamming = unjam;
 
         // ---- Simple Pollen shooting (right trigger) ----
-        boolean aimedOk = aiming && autoAim.hasTarget() && autoAim.isAimed(follower);
+        // NEW 12/19: CIRCLE (held) = MANUAL shoot: same as the right trigger but NO auto-aim (driver
+        // turns) and the DEFAULT Pollen speed (Shooter.POLLEN_VELOCITY, no Limelight distance).
+        boolean manualShoot = gamepad1.b && !aiming;
+        boolean shootHeld = aiming || manualShoot;
+        boolean aimedOk = manualShoot || (aiming && autoAim.hasTarget() && autoAim.isAimed(follower));
         long now = System.currentTimeMillis();
         if (!unjam) {
             switch (shootState) {
                 case IDLE:
-                    if (aiming) { shootState = Shoot.SPINNING_UP; lockedDistance = -1; }
+                    if (shootHeld) { shootState = Shoot.SPINNING_UP; lockedDistance = -1; }
+                    else if (PRESPIN && intakeController.getCount() > 0) {
+                        // NEW 12/19: pre-spin with the gate closed (speed follows the distance if tags are seen)
+                        shooter.setForBall(Shooter.Ramp.POLLEN, vision.hasTarget() ? vision.getTargetDistanceIn() : -1);
+                    } else {
+                        shooter.stop();
+                    }
                     break;
                 case SPINNING_UP:
-                    if (!aiming) { shooter.stop(); shooter.closeGate(); shootState = Shoot.IDLE; break; }
-                    if (vision.hasTarget()) lockedDistance = vision.getTargetDistanceIn();   // speed follows distance
+                    if (!shootHeld) { if (!PRESPIN) shooter.stop(); shooter.closeGate(); shootState = Shoot.IDLE; break; }
+                    if (manualShoot) lockedDistance = -1;                                    // NEW 12/19: default speed
+                    else if (vision.hasTarget()) lockedDistance = vision.getTargetDistanceIn();   // speed follows distance
                     shooter.setForBall(Shooter.Ramp.POLLEN, lockedDistance);
                     if (shooter.isReady() && shooter.isRampReady() && aimedOk) {
                         shooter.openGate();                                       // speed now LOCKED
@@ -228,7 +244,7 @@ public class FCD_POLLEN extends OpMode {
                     break;
                 case SHOOTING:
                     shooter.setForBall(Shooter.Ramp.POLLEN, lockedDistance);
-                    if (!aiming) { shootState = Shoot.CLOSING; closingStartMs = now; }
+                    if (!shootHeld) { shootState = Shoot.CLOSING; closingStartMs = now; }
                     break;
                 case CLOSING:
                     if (now - closingStartMs >= GATE_CLOSE_DELAY_MS) {
@@ -266,7 +282,7 @@ public class FCD_POLLEN extends OpMode {
         telemetry.addData("BALLS", "%d/%d%s", intakeController.getCount(), IntakeController.MAX_BALLS,
                 intakeController.isFull() ? "   FULL" : "");
         telemetry.addData("INTAKE", intakeController.getMode());
-        telemetry.addData("SHOOTER", unjam ? "OUTTAKE (everything)" : shootState.toString());
+        telemetry.addData("SHOOTER", unjam ? "OUTTAKE (everything)" : shootState.toString() + (manualShoot && shootState != Shoot.IDLE ? "  (MANUAL, no aim)" : ""));
         if (shootState == Shoot.SPINNING_UP) {
             StringBuilder waiting = new StringBuilder();
             if (!shooter.isReady()) waiting.append(String.format("SPEED %.0f/%.0f  ",

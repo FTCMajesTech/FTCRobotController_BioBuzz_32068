@@ -30,7 +30,7 @@ public class REDTOPHALF extends OpMode {
 
     //---------------- POSES ----------------
     private final Pose start = poseFactory.of(55.75, 7, 90);
-    private final Pose path1 = poseFactory.of(9.75, 100.75, 0);
+    private final Pose path1 = poseFactory.of(9.75, 95.75, 0);
     private final Pose path1Control1 = poseFactory.of(7.75, 55.75, 0);
     private final Pose point2Start = poseFactory.of(22.75, 10.75, 180);
     private final Pose point2 = poseFactory.of(10.75, 7.75, 180);

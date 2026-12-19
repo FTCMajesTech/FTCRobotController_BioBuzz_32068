@@ -21,13 +21,13 @@ public class AutoAim {
 
     // ---- Tuning ----
     public static double AIM_TOLERANCE_DEG = 2.5;   // CHANGED 12/18: was 1.5 (robot stalled just outside it). "Aimed" within this
-    public static double MIN_TURN_POWER = 0.08;     // NEW 12/18: TUNE. Smallest turn power used while outside the aim
+    public static double MIN_TURN_POWER = 0.10;     // CHANGED 12/19: was 0.08.     // NEW 12/18: TUNE. Smallest turn power used while outside the aim
     // window, so the robot can't stop just short (too little power to move)
     public static double TX_OFFSET_DEG = 0.0;       // trim: if shots always land left/right, adjust this
     // CHANGED 12/14: was Pedro's auto heading gain (4.38) and 0.6 max power, which was too fast.
-    public static double kP = 1.5;                  // turn power per radian of error (10 deg -> about 0.26 power)
-    public static double MAX_TURN_POWER = 0.35;     // cap so auto-aim never spins too hard
-    public static double kD = 0.05;                 // damping: slows the turn as it gets close. Raise if it overshoots
+    public static double kP = 2.0;                  // CHANGED 12/19: was 1.5. Turn power per radian of error (10 deg -> about 0.35 power)
+    public static double MAX_TURN_POWER = 0.5;      // CHANGED 12/19: was 0.35. Cap so auto-aim never spins too hard
+    public static double kD = 0.08;                 // CHANGED 12/19: was 0.05 (more damping for the faster turn). Raise if it overshoots
     // NEW 12/14: the camera's answer is always a little old. This makes up for the robot
     // having already turned a bit since the picture was taken (a cause of overshooting).
     public static double CAMERA_LATENCY_MS = 40;

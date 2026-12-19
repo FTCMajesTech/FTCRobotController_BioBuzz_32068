@@ -26,13 +26,12 @@ public class BLUETOPHALF extends OpMode {
 
     private AutoActions actions;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees().mirrorX(70.75);
+    private final PoseFactory poseFactory = PoseFactory.degrees().mirrorX(70.75).mirrorY(70.75);
 
     //---------------- POSES ----------------
-    private final Pose start = poseFactory.of(55.75, 7, 90);
-    private final Pose path1 = poseFactory.of(9.75, 100.75, 0);
-    private final Pose path1Control1 = poseFactory.of(7.75, 55.75, 0);
-
+    private final Pose start = poseFactory.of(86.75, 134.5, 270);
+    private final Pose path1 = poseFactory.of(130.75, 46.75, 180);
+    private final Pose path1Control1 = poseFactory.of(124.75, 103.75, 0);
 
     // ---------------- PATHS ----------------
     public Path path1() {
