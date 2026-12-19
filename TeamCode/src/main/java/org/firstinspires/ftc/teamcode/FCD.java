@@ -8,6 +8,7 @@ import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.Gamepad;   // NEW 12/18: rumble pattern
 import com.qualcomm.robotcore.hardware.IMU;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.pedropathing.drivetrain.DrivePowers;
@@ -18,7 +19,18 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class FCD extends OpMode {
     private Follower follower;
 
-    double maxSpeed = 1.0;
+    // CHANGED 12/18: separate limits for driving and turning (1.0 = full speed)
+    public static double DRIVE_SPEED = 0.6;   // forward/back and strafe: 60% of max (was 0.8)
+    // NEW 12/18: rumble pattern when the robot has 4 balls: buzz-buzz-buzz, 1 second total
+    private static final Gamepad.RumbleEffect FULL_RUMBLE = new Gamepad.RumbleEffect.Builder()
+            .addStep(1.0, 1.0, 250)   // both motors full, 250 ms
+            .addStep(0.0, 0.0, 125)   // off
+            .addStep(1.0, 1.0, 250)
+            .addStep(0.0, 0.0, 125)
+            .addStep(1.0, 1.0, 250)
+            .build();
+
+    public static double TURN_SPEED = 0.45;   // turning: 45% of max (was 0.6). Auto-aim has its own limit in AutoAim
 
     // intake and flower class
     public Intake intake;
@@ -43,6 +55,9 @@ public class FCD extends OpMode {
 
     // NEW 12/18: automatic intake using the color sensor ball count
     private IntakeController intakeController;
+    // NEW 12/18: the whole shooting process on the right trigger
+    private ShootSequence shootSequence;
+    private boolean wasUnjamming = false;   // NEW 12/18
 
 
     @Override
@@ -58,6 +73,7 @@ public class FCD extends OpMode {
 
         // NEW 12/18: color sensor + automatic intake
         intakeController = new IntakeController(intake, new BallSensor(hardwareMap));
+        shootSequence = new ShootSequence(shooter, intakeController);   // NEW 12/18
 
         // NEW 12/14: starts the Limelight (CHANGED 12/17: no tilt servo anymore)
         vision = new Vision(hardwareMap);
@@ -96,7 +112,7 @@ public class FCD extends OpMode {
     public void init_loop() {
         if (gamepad1.bWasPressed()) vision.setAlliance(Vision.Alliance.RED);
         if (gamepad1.xWasPressed()) vision.setAlliance(Vision.Alliance.BLUE);
-        telemetry.addData("Alliance (B = red, X = blue)", vision.getAlliance());
+        telemetry.addData("Alliance (Circle = red, Square = blue)", vision.getAlliance());   // CHANGED 12/18: PlayStation names
         // NEW 12/14: shows whether field-centric will come from the auto or from how the robot is placed
         if (poseRestored) {
             Pose p = follower.pose();
@@ -133,9 +149,9 @@ public class FCD extends OpMode {
         }
 
         DrivePowers powers = ManualDrive.fieldCentric(
-                -gamepad1.left_stick_y * maxSpeed,
-                -gamepad1.left_stick_x * maxSpeed,
-                -gamepad1.right_stick_x * maxSpeed,
+                -gamepad1.left_stick_y * DRIVE_SPEED,    // CHANGED 12/18
+                -gamepad1.left_stick_x * DRIVE_SPEED,    // CHANGED 12/18
+                -gamepad1.right_stick_x * TURN_SPEED,    // CHANGED 12/18
                 follower.pose().heading(),
                 headingOffset
         );
@@ -143,7 +159,11 @@ public class FCD extends OpMode {
         // The driver still drives forward/back and strafes with the left stick.
         // Let go of the trigger to cancel and get normal turning back.
         vision.update();
-        boolean aiming = gamepad1.right_trigger > 0.3;
+        // CHANGED 12/18: auto-aim turns the robot for ALL three shoot buttons
+        boolean shootAuto = gamepad1.right_trigger > 0.3;   // shoot, each ball with its own setting
+        boolean shootNectar = gamepad1.a;                    // CROSS: shoot everything as NECTAR
+        boolean shootPollen = gamepad1.b;                    // CIRCLE: shoot everything as POLLEN
+        boolean aiming = shootAuto || shootNectar || shootPollen;
         if (aiming) {
             autoAim.update(follower, vision);
             if (autoAim.hasTarget()) {
@@ -158,16 +178,43 @@ public class FCD extends OpMode {
         follower.update();
         Pose robotPose = follower.pose();
 
-        // CHANGED 12/18: the intake now runs AUTOMATICALLY (A no longer runs it).
-        //   LEFT BUMPER (held) ... manual OUTTAKE override (intake + transfer reverse)
-        //   RIGHT BUMPER (held) .. manual INTAKE override (runs even when full)
-        //   DPAD DOWN ............ reset the ball count to 0
-        //   CIRCLE / B (held) .... shooter on. CHANGED 12/18: feeds ONE BALL AT A TIME (the transfer
-        //                          pauses after each shot until the flywheel is back to speed)
-        if (gamepad1.dpadDownWasPressed()) intakeController.resetCount();
-        boolean feedNow = shooter.isGateOpen() && shooter.canFeed();     // NEW 12/18
-        intakeController.update(gamepad1.right_bumper, gamepad1.left_bumper, gamepad1.b, feedNow);
-        if (intakeController.justBecameFull()) gamepad1.rumble(500);   // NEW 12/18: buzz at 4 balls
+        // CHANGED 12/18: SHOOTING (hold, all of them aim first), see ShootSequence.java:
+        //   RIGHT TRIGGER ........ each ball with its own Pollen/Nectar setting (from the color sensor)
+        //   CROSS (a) ............ every ball with the NECTAR setting (manual, if the sensor got it wrong)
+        //   CIRCLE (b) ........... every ball with the POLLEN setting (manual, if the sensor got it wrong)
+        //   aim -> ramp + speed -> gate opens when ready AND aimed -> one ball at a time ->
+        //   when empty: gate closes, flywheel stops, back to intaking.
+        // The intake runs AUTOMATICALLY:
+        //   LEFT TRIGGER (held) .. manual OUTTAKE override (intake + transfer reverse)
+        //   LEFT BUMPER .......... reset the ball count to 0
+        //   (CHANGED 12/18: the manual intake override was removed)
+        // CHANGED 12/18: RIGHT BUMPER (held) = UNJAM (was Circle). Gate opens, intake + transfer reverse
+        // at full speed, flywheel runs backward, to push a ball stuck above the gate back out.
+        // Stops shooting. When let go: gate closes, flywheel stops, ball count resets to 0.
+        boolean unjam = gamepad1.right_bumper;
+        if (unjam) {
+            shootSequence.cancel();
+            shooter.setUnjam(true);
+            shooter.openGate();
+        } else if (wasUnjamming) {
+            shooter.setUnjam(false);
+            shooter.stop();
+            shooter.closeGate();
+            intakeController.resetCount();
+        }
+        wasUnjamming = unjam;
+
+        boolean shootHeld = aiming;
+        boolean aimedOk = aiming && autoAim.hasTarget() && autoAim.isAimed(follower);
+        // CHANGED 12/18: Cross / Circle force one ball setting for the whole volley
+        Shooter.Ramp forced = shootAuto ? null : (shootNectar ? Shooter.Ramp.NECTAR : (shootPollen ? Shooter.Ramp.POLLEN : null));
+        if (!unjam) shootSequence.update(shootHeld, aimedOk, forced);   // paused during unjam
+
+        if (gamepad1.leftBumperWasPressed()) intakeController.resetCount();   // CHANGED 12/18: was dpad down
+        boolean outtakeHeld = gamepad1.left_trigger > 0.3;   // CHANGED 12/18: was left bumper
+        intakeController.update(false, outtakeHeld || unjam,   // CHANGED 12/18: no manual intake; unjam = full reverse
+                shootSequence.isActive(), shootSequence.feedNow(), !shooter.isGateOpen());
+        if (intakeController.justBecameFull()) gamepad1.runRumbleEffect(FULL_RUMBLE);   // CHANGED 12/18: 1 s pattern at 4 balls
 
         // Y = flower intake servos (hold to deploy, release to stow)
         if (gamepad1.y) {
@@ -176,47 +223,47 @@ public class FCD extends OpMode {
             intake.flowerStow();
         }
 
-        // CHANGED 12/18: CIRCLE (b) held = spin up. The gate opens once the flywheel is at speed
-        // and the ramp has finished moving, then STAYS open until Circle is let go
-        // (so it never closes on a ball that's going through).
-        if (gamepad1.b) {
-            shooter.spinUp();
-            if (shooter.isReady() && shooter.isRampReady()) shooter.openGate();
-        } else {
-            shooter.stop();
-            shooter.closeGate();
-        }
+        // CHANGED 12/18: Circle no longer shoots. The shooter is run by shootSequence (right trigger).
         shooter.update();
 
-        // Telemetry Data of robot position and heading
-        telemetry.addData("Robot X", robotPose.x());
-        telemetry.addData("Robot Y", robotPose.y());
-        telemetry.addData("Robot Heading", Math.toDegrees(robotPose.heading()));
-
         // NEW 12/14: keep saving the pose, so restarting FCD mid-match continues from here.
-        // Backup if the pose is ever lost: point the robot away from the drivers and press X.
+        // Backup if the pose is ever lost: point the robot away from the drivers and press Square.
         PoseStorage.save(follower.pose(), vision.getAlliance());
 
-        // NEW 12/18: ball count telemetry
-        telemetry.addLine();
-        telemetry.addData("BALLS", "%d / %d %s", intakeController.getCount(), IntakeController.MAX_BALLS,
-                intakeController.isFull() ? "  FULL" : "");
-        telemetry.addData("Intake mode", intakeController.getMode());
-        telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");   // NEW 12/18
-        telemetry.addData("Feed", shooter.isFeedPaused() ? "PAUSED (recovering)" : (feedNow ? "feeding" : "waiting"));   // NEW 12/18
+        // CHANGED 12/18: SHORT telemetry - one line per thing, extra lines only when they matter
+        telemetry.addData("BALLS", "%d/%d  [%s]%s", intakeController.getCount(), IntakeController.MAX_BALLS,
+                intakeController.getBallList(), intakeController.isFull() ? "   FULL" : "");   // P = Pollen, N = Nectar, first = next shot
+        telemetry.addData("INTAKE", intakeController.getMode());
+        telemetry.addData("SHOOTER", unjam ? "UNJAM" : shootSequence.getState().toString()
+                + (shootSequence.getForced() == null ? "" : "  (all " + shootSequence.getForced() + ")"));
 
-        // NEW 12/14: auto-aim telemetry
-        telemetry.addLine();
-        telemetry.addData("Alliance", vision.getAlliance());
-        telemetry.addData("Sees CELL", vision.hasTarget());
-        telemetry.addData("Target tx", "%.1f deg", vision.getTargetTxDeg());
-        telemetry.addData("Target distance", "%.1f in", vision.getTargetDistanceIn());
-        telemetry.addData("Aiming (R trigger)", aiming);
-        if (aiming) {
-            telemetry.addData("Aim has target", autoAim.hasTarget());
-            telemetry.addData("Heading error", "%.1f deg", Math.toDegrees(autoAim.getHeadingErrorRad(follower)));
-            telemetry.addData("AIMED", autoAim.isAimed(follower));
+        // Only while spinning up: exactly what the gate is still waiting for
+        if (shootSequence.getState() == ShootSequence.State.SPINNING_UP) {
+            StringBuilder waiting = new StringBuilder();
+            if (!shooter.isReady()) waiting.append(String.format("SPEED %.0f/%.0f  ",
+                    shooter.getFilteredVelocity(), shooter.getTargetVelocity()));
+            if (!shooter.isRampReady()) waiting.append("RAMP  ");
+            if (!aimedOk) waiting.append(autoAim.hasTarget()
+                    ? String.format("AIM %.1f deg off (need %.1f)", Math.abs(Math.toDegrees(autoAim.getHeadingErrorRad(follower))), AutoAim.AIM_TOLERANCE_DEG)
+                    : "AIM - no tags seen");
+            telemetry.addData("WAITING FOR", waiting.length() == 0 ? "nothing - opening" : waiting.toString());
         }
+        // Only while shooting: ball setting, speed, gate, feed
+        if (shootSequence.isActive()) {
+            telemetry.addData("SHOT", "%s  %.0f/%.0f  gate %s  %s  left %d",
+                    shooter.getRamp() == Shooter.Ramp.POLLEN ? "Pollen" : "Nectar",
+                    shooter.getVelocity(), shooter.getTargetVelocity(),
+                    shooter.isGateOpen() ? "OPEN" : "closed",
+                    shooter.isFeedPaused() ? "paused" : (shootSequence.feedNow() ? "feeding" : "-"),
+                    Math.max(0, shootSequence.getPulsesLeft()));
+            telemetry.addData("LAST BALL", "%s after %.0f ms", shooter.wasLastShotSeen() ? "shot seen" : "TIMER (no dip)",
+                    shooter.getLastFeedMs());   // NEW 12/18: tells you if shot detection is working
+        }
+
+        telemetry.addData("CAMERA", vision.hasTarget()
+                ? String.format("sees tags, %.0f in", vision.getTargetDistanceIn()) : "NO TAGS");
+        telemetry.addData("ROBOT", "%s  x %.1f  y %.1f  heading %.0f", vision.getAlliance(),
+                robotPose.x(), robotPose.y(), Math.toDegrees(robotPose.heading()));
         telemetry.update();
     }
 
@@ -225,5 +272,8 @@ public class FCD extends OpMode {
     public void stop() {
         vision.stop();
         intakeController.stop();   // NEW 12/18
+        shooter.stop();            // NEW 12/18
+        shooter.update();
+        shooter.closeGate();
     }
 }

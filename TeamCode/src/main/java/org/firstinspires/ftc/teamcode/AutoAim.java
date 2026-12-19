@@ -20,7 +20,9 @@ import com.pedropathing.follower.Follower;
 public class AutoAim {
 
     // ---- Tuning ----
-    public static double AIM_TOLERANCE_DEG = 1.5;   // "aimed" when within this many degrees of the target
+    public static double AIM_TOLERANCE_DEG = 2.5;   // CHANGED 12/18: was 1.5 (robot stalled just outside it). "Aimed" within this
+    public static double MIN_TURN_POWER = 0.08;     // NEW 12/18: TUNE. Smallest turn power used while outside the aim
+    // window, so the robot can't stop just short (too little power to move)
     public static double TX_OFFSET_DEG = 0.0;       // trim: if shots always land left/right, adjust this
     // CHANGED 12/14: was Pedro's auto heading gain (4.38) and 0.6 max power, which was too fast.
     public static double kP = 1.5;                  // turn power per radian of error (10 deg -> about 0.26 power)
@@ -64,6 +66,11 @@ public class AutoAim {
         double omega = follower.velocity().omega;   // how fast we're already turning (rad/s)
         // CHANGED 12/14: our own gentler gain instead of Pedro's auto heading gain
         double power = kP * error - kD * omega;
+        // NEW 12/18: close to the target, kP * error gets too small to move the robot. Outside half
+        // the aim window, always push at least MIN_TURN_POWER toward the target.
+        if (Math.abs(Math.toDegrees(error)) > AIM_TOLERANCE_DEG * 0.5 && Math.abs(power) < MIN_TURN_POWER) {
+            power = Math.copySign(MIN_TURN_POWER, error);
+        }
         return Math.max(-MAX_TURN_POWER, Math.min(MAX_TURN_POWER, power));
     }
 

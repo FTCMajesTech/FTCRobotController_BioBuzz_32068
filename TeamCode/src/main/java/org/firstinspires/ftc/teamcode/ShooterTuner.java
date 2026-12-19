@@ -66,7 +66,7 @@ public class ShooterTuner extends OpMode {
     private double kvTestVelocity = 0;
 
     // Which setting the Y/X buttons change
-    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER, GATE_CLOSED, GATE_OPEN, SHOT_DIP, RESUME_TOL }   // CHANGED 12/18: added brake power and gate
+    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER, GATE_CLOSED, GATE_OPEN, SHOT_DIP, RESUME_TOL, MAX_FEED, MIN_PAUSE, FEED_POWER }   // CHANGED 12/18: added brake power and gate
     private Setting selected = Setting.KP;
 
     @Override
@@ -151,8 +151,10 @@ public class ShooterTuner extends OpMode {
         // the gate stays open so you can see the position you're tuning.
         boolean feeding = gamepad1.right_trigger > 0.2;
         shooter.setGate(feeding || selected == Setting.GATE_OPEN);
-        if (feeding && shooter.canFeed()) {   // CHANGED 12/18: pauses between balls
-            intake.transferOn();
+        boolean pushing = feeding && shooter.canFeed();   // CHANGED 12/18: one pulse per ball
+        shooter.setFeeding(pushing);
+        if (pushing) {
+            intake.setTransferPower(IntakeController.SHOOT_TRANSFER_POWER);   // CHANGED 12/18: same slower feed as FCD
         } else {
             intake.transferOff();
         }
@@ -193,6 +195,10 @@ public class ShooterTuner extends OpMode {
         telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");
         telemetry.addData((selected == Setting.SHOT_DIP ? "> " : "  ") + "Shot dip (counts as a shot)", "%.0f", Shooter.SHOT_DIP);   // NEW 12/18
         telemetry.addData((selected == Setting.RESUME_TOL ? "> " : "  ") + "Resume within (feed next ball)", "%.0f", Shooter.RESUME_TOLERANCE);   // NEW 12/18
+        // NEW 12/18: feed pulse settings
+        telemetry.addData((selected == Setting.MAX_FEED ? "> " : "  ") + "Max feed pulse (ms)", "%.0f", Shooter.MAX_FEED_MS);
+        telemetry.addData((selected == Setting.MIN_PAUSE ? "> " : "  ") + "Pause between balls (ms)", "%.0f", Shooter.MIN_PAUSE_MS);
+        telemetry.addData((selected == Setting.FEED_POWER ? "> " : "  ") + "Transfer feed power", "%.2f", IntakeController.SHOOT_TRANSFER_POWER);
         telemetry.addLine();
         telemetry.addData("kV test speed (hold B)", "%.0f ticks/s", kvTestVelocity);
         telemetry.addData("Measured kV (R bumper to use)", "%.7f", measuredKv);
@@ -201,6 +207,8 @@ public class ShooterTuner extends OpMode {
         telemetry.addData("Feed", shooter.isFeedPaused() ? "PAUSED (recovering)" : (shooter.canFeed() ? "ready to feed" : "waiting for speed"));   // NEW 12/18
         telemetry.addData("Shots fired", shooter.getShotsFired());   // NEW 12/18
         telemetry.addData("Last pause between balls", "%.0f ms", shooter.getLastPauseMs());   // NEW 12/18
+        telemetry.addData("LAST BALL", "%s after %.0f ms", shooter.wasLastShotSeen() ? "shot seen" : "TIMER (no dip)",
+                shooter.getLastFeedMs());   // NEW 12/18
         telemetry.addData("Shots counted", shooter.getShotCount());
         telemetry.addData("Last shot lowest speed", "%.0f", shooter.getLastShotMinVelocity());
         telemetry.addData("Last shot recovery", "%.0f ms", shooter.getLastRecoveryMs());
@@ -253,6 +261,16 @@ public class ShooterTuner extends OpMode {
                 break;
             case RESUME_TOL:   // NEW 12/18: 5 per press, 1 with LEFT BUMPER held
                 Shooter.RESUME_TOLERANCE = Math.max(5, Shooter.RESUME_TOLERANCE + direction * 5 * (fine ? 0.2 : 1.0));
+                break;
+            case MAX_FEED:     // NEW 12/18: 50 ms per press, 10 with LEFT BUMPER
+                Shooter.MAX_FEED_MS = Math.max(50, Shooter.MAX_FEED_MS + direction * 50 * (fine ? 0.2 : 1.0));
+                break;
+            case MIN_PAUSE:    // NEW 12/18: 50 ms per press, 10 with LEFT BUMPER
+                Shooter.MIN_PAUSE_MS = Math.max(50, Shooter.MIN_PAUSE_MS + direction * 50 * (fine ? 0.2 : 1.0));
+                break;
+            case FEED_POWER:   // NEW 12/18: 0.05 per press, 0.01 with LEFT BUMPER
+                IntakeController.SHOOT_TRANSFER_POWER = Math.max(0.1, Math.min(1.0,
+                        IntakeController.SHOOT_TRANSFER_POWER + direction * 0.05 * (fine ? 0.2 : 1.0)));
                 break;
             case GATE_OPEN:
                 Shooter.GATE_OPEN = Math.max(0, Math.min(1, Shooter.GATE_OPEN + direction * 0.01 * scale));

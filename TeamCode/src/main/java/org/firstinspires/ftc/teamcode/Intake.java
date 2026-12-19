@@ -13,7 +13,7 @@ public class Intake {
     public static String FL_FLOWER_NAME = "FLflower";   // expansion hub
 
     // ---- Main intake power ----
-    public static double IN_POWER = 0.50;     // CHANGED 12/18: was 0.70. Slower so two Pollen side by side show a gap
+    public static double IN_POWER = 0.45;     // CHANGED 12/18: was 0.70, then 0.50. Slower so two Pollen side by side show a gap
     public static double OUT_POWER = -1.0;
 
     // ---- Transfer power ----

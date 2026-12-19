@@ -64,12 +64,20 @@ public class Shooter {
     public static double SHOT_DIP = 20;               // CHANGED 12/18: was 150 (never triggered). Measured: one Nectar
     // shot drops ~50, one Pollen ~30, just spinning wobbles ~10.
 
-    // NEW 12/18: ---- Paced feeding (one ball at a time) ----
-    // After a shot is detected, the transfer PAUSES until the flywheel is back up to speed.
+    // NEW 12/18: ---- Paced feeding: ONE FEED PULSE PER BALL ----
+    // CHANGED 12/18 (2nd version): shot detection alone wasn't reliable enough to run the sequence.
+    // Now each ball gets one "feed pulse": the transfer runs until a shot dip is seen OR
+    // MAX_FEED_MS runs out, whichever comes first. EITHER WAY that pulse counts as one ball.
+    // Then the transfer stops for at least MIN_PAUSE_MS AND until the flywheel is back to speed.
+    // So the ball list always moves on exactly one per pulse, even if a dip is missed.
     // The gate stays open the whole time (it must never close on a ball).
-    public static double RESUME_TOLERANCE = 15;       // feed the next ball once within this of the target
-    public static double MIN_PAUSE_MS = 125;          // CHANGED 12/18: was 150. Pause at least this long after a shot
+    public static double MAX_FEED_MS = 400;           // TUNE: longest one feed pulse can run (enough for one ball)
+    public static double RESUME_TOLERANCE = 15;       // next pulse once within this of the target
+    public static double MIN_PAUSE_MS = 300;          // CHANGED 12/18: was 125. Slower, more spacing between balls
     public static double MAX_PAUSE_MS = 1000;         // never pause longer than this (so it can't get stuck)
+
+    // NEW 12/18: ---- Unjam (flywheel runs backward to push a stuck ball back down) ----
+    public static double UNJAM_POWER = -0.6;          // negative = backward
 
     // NEW 12/17: ---- Ramp servo (sets the gap for Pollen or Nectar) ----
     public static String RAMP_SERVO_NAME = "shooterramp";  // CHANGED 12/18: renamed in the config (was "limeservo")
@@ -116,6 +124,13 @@ public class Shooter {
     private final ElapsedTime pauseTimer = new ElapsedTime();
     private int shotsFired = 0;
     private double lastPauseMs = 0;
+    private double speedBeforeShot = 0;     // NEW 12/18: highest smoothed speed while waiting for the ball
+    private boolean feeding = false;        // NEW 12/18: the caller says the transfer is pushing right now
+    private final ElapsedTime feedTimer = new ElapsedTime();
+    private double feedMs = 0;              // how long the current pulse has been pushing
+    private double lastFeedMs = 0;
+    private boolean lastShotSeen = false;   // last pulse ended by a real dip (true) or by the timer (false)
+    private boolean unjamming = false;
 
     public Shooter(HardwareMap hardwareMap) {
         this.hardwareMap = hardwareMap;
@@ -251,6 +266,17 @@ public class Shooter {
             voltageTimer.reset();
         }
 
+        // NEW 12/18: unjam overrides everything: flywheel runs backward
+        if (unjamming) {
+            power = UNJAM_POWER;
+            motor.setPower(power);
+            inBand = false;
+            recovering = false;
+            feedArmed = false;
+            feedPaused = false;
+            return;
+        }
+
         if (targetVelocity <= 0) {
             power = 0;
             motor.setPower(0);
@@ -327,34 +353,65 @@ public class Shooter {
     // ================= Paced feeding (NEW 12/18) =================
 
     private void updateFeedPacing() {
-        if (!feedArmed && !feedPaused && isReady()) feedArmed = true;     // first time at speed
+        // Ready for a pulse once FULLY up to speed (within RESUME_TOLERANCE on both sides)
+        boolean settled = Math.abs(filteredVelocity - targetVelocity) <= RESUME_TOLERANCE;
+        if (!feedArmed && !feedPaused && isReady() && settled) {
+            feedArmed = true;
+            speedBeforeShot = filteredVelocity;
+            feedMs = 0;
+        }
+        if (feedArmed && !feedPaused) speedBeforeShot = Math.max(speedBeforeShot, filteredVelocity);
 
-        // A ball just went through: pause the feed
-        if (feedArmed && !feedPaused && velocity < targetVelocity - SHOT_DIP) {
+        // Time only counts while the transfer is really pushing with the gate open
+        double dt = feedTimer.milliseconds();
+        feedTimer.reset();
+        boolean pushing = feedArmed && !feedPaused && feeding && gateOpen;
+        if (pushing) feedMs += dt;
+
+        // End of this ball's pulse: a shot dip was seen, OR the pulse ran out of time
+        boolean dipSeen = pushing && velocity < speedBeforeShot - SHOT_DIP;
+        boolean timedOut = pushing && feedMs >= MAX_FEED_MS;
+        if (dipSeen || timedOut) {
             feedPaused = true;
             feedArmed = false;
             pauseTimer.reset();
-            shotsFired++;
+            shotsFired++;                 // one pulse = one ball, either way
+            lastShotSeen = dipSeen;
+            lastFeedMs = feedMs;
+            feedMs = 0;
         }
-        // Back up to speed (or waited too long): feed again
+        // Spacing: wait MIN_PAUSE_MS AND until back to speed (or MAX_PAUSE_MS), then next pulse
         if (feedPaused) {
             boolean recovered = filteredVelocity >= targetVelocity - RESUME_TOLERANCE;
             double ms = pauseTimer.milliseconds();
             if ((ms >= MIN_PAUSE_MS && recovered) || ms >= MAX_PAUSE_MS) {
                 feedPaused = false;
                 feedArmed = true;
+                speedBeforeShot = filteredVelocity;
                 lastPauseMs = ms;
             }
         }
     }
 
-    /** NEW 12/18: true when the transfer may push the next ball in. False while spinning up or recovering. */
+    /** NEW 12/18: the caller tells the shooter whether the transfer is pushing this loop. Call before update(). */
+    public void setFeeding(boolean isFeeding) { feeding = isFeeding; }
+
+    /** NEW 12/18: true when the transfer may push the next ball in. False while spinning up or in the pause. */
     public boolean canFeed() { return feedArmed && !feedPaused && isRampReady(); }
     public boolean isFeedPaused() { return feedPaused; }
-    /** NEW 12/18: shots seen by the paced feeding (since the last resetShotStats). */
+    /** NEW 12/18: balls sent (one per feed pulse) since the last resetShotStats. */
     public int getShotsFired() { return shotsFired; }
     /** NEW 12/18: how long the last pause between balls took. */
     public double getLastPauseMs() { return lastPauseMs; }
+    /** NEW 12/18: how long the last feed pulse pushed, and whether a real shot dip ended it. */
+    public double getLastFeedMs() { return lastFeedMs; }
+    public boolean wasLastShotSeen() { return lastShotSeen; }
+
+    /** NEW 12/18: run the flywheel BACKWARD while true (unjam). Call update() every loop. */
+    public void setUnjam(boolean on) {
+        if (unjamming && !on) { feedArmed = false; feedPaused = false; }
+        unjamming = on;
+    }
 
     /** NEW 12/18: the biggest drop below target since the last reset (Back in ShooterTuner). */
     public double getBiggestDip() { return biggestDip; }
