@@ -64,11 +64,17 @@ public class Shooter {
     public static double SHOT_DIP = 150;              // a drop this far below target while ready counts as a shot
 
     // NEW 12/17: ---- Ramp servo (sets the gap for Pollen or Nectar) ----
-    public static String RAMP_SERVO_NAME = "limeservo";  // the servo that used to tilt the Limelight
+    public static String RAMP_SERVO_NAME = "shooterramp";  // CHANGED 12/18: renamed in the config (was "limeservo")
     public static double RAMP_POLLEN = 0.44;             // CHANGED 12/18: tuned (0.45 slipped and was inconsistent)
     public static double RAMP_NECTAR = 0.69;             // tuned 12/18
     public static double RAMP_MOVE_MS = 250;             // time allowed for the servo to finish moving. Tune it down later.
     public enum Ramp { POLLEN, NECTAR }
+
+    // NEW 12/18: ---- Gate servo (holds balls back until it's time to shoot) ----
+    // Both positions start at 0.5 so nothing moves until you tune them in ShooterTuner.
+    public static String GATE_SERVO_NAME = "gate";       // name in the robot config
+    public static double GATE_CLOSED = 0.5;              // TUNE: blocks the balls
+    public static double GATE_OPEN = 0.5;                // TUNE: lets the balls through
 
     // ---- Internals ----
     private static final double VELOCITY_FILTER = 0.5;   // 0 = no smoothing, closer to 1 = more smoothing (ready check only)
@@ -115,7 +121,29 @@ public class Shooter {
         // NOTE: the servo moves to this position at INIT.
         rampServo = hardwareMap.get(Servo.class, RAMP_SERVO_NAME);
         setRamp(Ramp.NECTAR);
+
+        // NEW 12/18: gate starts CLOSED. NOTE: the gate servo moves at INIT.
+        gateServo = hardwareMap.get(Servo.class, GATE_SERVO_NAME);
+        closeGate();
     }
+
+    // ================= Gate (NEW 12/18) =================
+
+    private Servo gateServo;
+    private boolean gateOpen = false;
+
+    public void openGate() { setGate(true); }
+    public void closeGate() { setGate(false); }
+
+    public void setGate(boolean open) {
+        gateOpen = open;
+        gateServo.setPosition(open ? GATE_OPEN : GATE_CLOSED);
+    }
+
+    /** Re-send the gate position. Use after changing GATE_OPEN or GATE_CLOSED live. */
+    public void refreshGate() { setGate(gateOpen); }
+
+    public boolean isGateOpen() { return gateOpen; }
 
     // ================= Ramp (NEW 12/17) =================
 

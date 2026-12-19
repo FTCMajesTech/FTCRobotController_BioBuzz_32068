@@ -29,7 +29,7 @@ public class Vision {
 
     // ---- Hardware names (must match the Driver Station robot configuration) ----
     public static String LIMELIGHT_NAME = "limelight";
-    // CHANGED 12/17: the Limelight no longer has a tilt servo. That servo ("limeservo") now
+    // CHANGED 12/17: the Limelight no longer has a tilt servo. That servo (now named "shooterramp")
     // moves the shooter ramp, and is controlled by Shooter.java. The camera is fixed in place.
 
     // NEW 12/14: the Limelight is mounted upside down on purpose. That flips its left/right (tx)

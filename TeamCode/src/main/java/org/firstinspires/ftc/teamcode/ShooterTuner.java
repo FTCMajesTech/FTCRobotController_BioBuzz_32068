@@ -14,7 +14,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Y / X ........... raise / lower the picked setting (hold LEFT BUMPER for smaller steps)
  *   Hold B .......... kV test: runs the motor at a fixed power with no speed control
  *   Right bumper .... after a kV test, copy the measured kV into the live setting
- *   Right trigger ... run the transfer to feed balls through (test shots)
+ *   Right trigger ... CHANGED 12/18: OPENS THE GATE and runs the transfer (test shots)
  *   Left trigger .... CHANGED 12/18: hold = POLLEN mode (Pollen ramp + Pollen speed).
  *                     Let go = NECTAR mode. Switching shows how long the speed change takes.
  *
@@ -24,6 +24,12 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   hold the left trigger to see/tune the Pollen spot, let go to see/tune the Nectar spot.
  *   Write the final numbers into Shooter.RAMP_POLLEN and Shooter.RAMP_NECTAR.
  *   Back ............ reset shot stats
+ *
+ * NEW 12/18: TUNING THE GATE
+ *   Pick "Gate CLOSED pos" and use Y / X until it blocks the balls.
+ *   Pick "Gate OPEN pos": the gate moves to its open spot while that line is picked,
+ *   so you can see it. Use Y / X until the balls get through freely.
+ *   Write the final numbers into Shooter.GATE_CLOSED and Shooter.GATE_OPEN.
  *
  * Settings changed here only last until the OpMode stops.
  * Write the final numbers into Shooter.java.
@@ -57,7 +63,7 @@ public class ShooterTuner extends OpMode {
     private double kvTestVelocity = 0;
 
     // Which setting the Y/X buttons change
-    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER }   // CHANGED 12/18: added brake power
+    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER, GATE_CLOSED, GATE_OPEN }   // CHANGED 12/18: added brake power and gate
     private Setting selected = Setting.KP;
 
     @Override
@@ -138,7 +144,11 @@ public class ShooterTuner extends OpMode {
         }
 
         // ---- Feed balls ----
-        if (gamepad1.right_trigger > 0.2) {
+        // CHANGED 12/18: the right trigger also opens the gate. While "Gate OPEN pos" is picked,
+        // the gate stays open so you can see the position you're tuning.
+        boolean feeding = gamepad1.right_trigger > 0.2;
+        shooter.setGate(feeding || selected == Setting.GATE_OPEN);
+        if (feeding) {
             intake.transferOn();
         } else {
             intake.transferOff();
@@ -171,6 +181,10 @@ public class ShooterTuner extends OpMode {
         telemetry.addData((selected == Setting.RAMP_POLLEN ? "> " : "  ") + "Ramp POLLEN pos (L trigger)", "%.3f", Shooter.RAMP_POLLEN);
         telemetry.addData((selected == Setting.RAMP_NECTAR ? "> " : "  ") + "Ramp NECTAR pos", "%.3f", Shooter.RAMP_NECTAR);
         telemetry.addData((selected == Setting.BRAKE_POWER ? "> " : "  ") + "Brake power", "%.2f", Shooter.BRAKE_POWER);   // NEW 12/18
+        // NEW 12/18: gate positions
+        telemetry.addData((selected == Setting.GATE_CLOSED ? "> " : "  ") + "Gate CLOSED pos", "%.3f", Shooter.GATE_CLOSED);
+        telemetry.addData((selected == Setting.GATE_OPEN ? "> " : "  ") + "Gate OPEN pos (gate opens while picked)", "%.3f", Shooter.GATE_OPEN);
+        telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");
         telemetry.addLine();
         telemetry.addData("kV test speed (hold B)", "%.0f ticks/s", kvTestVelocity);
         telemetry.addData("Measured kV (R bumper to use)", "%.7f", measuredKv);
@@ -185,6 +199,7 @@ public class ShooterTuner extends OpMode {
     public void stop() {
         shooter.stop();
         shooter.update();
+        shooter.closeGate();   // NEW 12/18
         intake.transferOff();
     }
 
@@ -214,6 +229,15 @@ public class ShooterTuner extends OpMode {
                 break;
             case BRAKE_POWER:   // NEW 12/18
                 Shooter.BRAKE_POWER = Math.max(0, Math.min(0.5, Shooter.BRAKE_POWER + direction * 0.05 * scale));
+                break;
+            // NEW 12/18: 0.01 per press, 0.001 with LEFT BUMPER held
+            case GATE_CLOSED:
+                Shooter.GATE_CLOSED = Math.max(0, Math.min(1, Shooter.GATE_CLOSED + direction * 0.01 * scale));
+                shooter.refreshGate();
+                break;
+            case GATE_OPEN:
+                Shooter.GATE_OPEN = Math.max(0, Math.min(1, Shooter.GATE_OPEN + direction * 0.01 * scale));
+                shooter.refreshGate();
                 break;
         }
     }

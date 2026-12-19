@@ -13,7 +13,7 @@ public class Intake {
     public static String FL_FLOWER_NAME = "FLflower";   // expansion hub
 
     // ---- Main intake power ----
-    public static double IN_POWER = 0.70;     // CHANGED 12/18: was 0.75. 0.70 counted 10/10 Pollen on the color sensor
+    public static double IN_POWER = 0.50;     // CHANGED 12/18: was 0.70. Slower so two Pollen side by side show a gap
     public static double OUT_POWER = -1.0;
 
     // ---- Transfer power ----

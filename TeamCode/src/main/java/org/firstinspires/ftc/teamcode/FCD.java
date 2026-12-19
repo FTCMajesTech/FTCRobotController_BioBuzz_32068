@@ -41,6 +41,9 @@ public class FCD extends OpMode {
     private Vision vision;
     private AutoAim autoAim;
 
+    // NEW 12/18: automatic intake using the color sensor ball count
+    private IntakeController intakeController;
+
 
     @Override
     public void init() {
@@ -52,6 +55,9 @@ public class FCD extends OpMode {
         intake.flowerStow();
 
         shooter = new Shooter(hardwareMap);
+
+        // NEW 12/18: color sensor + automatic intake
+        intakeController = new IntakeController(intake, new BallSensor(hardwareMap));
 
         // NEW 12/14: starts the Limelight (CHANGED 12/17: no tilt servo anymore)
         vision = new Vision(hardwareMap);
@@ -152,14 +158,14 @@ public class FCD extends OpMode {
         follower.update();
         Pose robotPose = follower.pose();
 
-        // A = main intake and transfer together at 100% (hold to run)
-        if (gamepad1.a) {
-            intake.in();
-            intake.transferOn();
-        } else {
-            intake.stop();
-            intake.transferOff();
-        }
+        // CHANGED 12/18: the intake now runs AUTOMATICALLY (A no longer runs it).
+        //   LEFT BUMPER (held) ... manual OUTTAKE override (intake + transfer reverse)
+        //   RIGHT BUMPER (held) .. manual INTAKE override (runs even when full)
+        //   DPAD DOWN ............ reset the ball count to 0
+        //   CIRCLE / B (held) .... shooter on, and the transfer runs full speed to feed it
+        if (gamepad1.dpadDownWasPressed()) intakeController.resetCount();
+        intakeController.update(gamepad1.right_bumper, gamepad1.left_bumper, gamepad1.b);
+        if (intakeController.justBecameFull()) gamepad1.rumble(500);   // NEW 12/18: buzz at 4 balls
 
         // Y = flower intake servos (hold to deploy, release to stow)
         if (gamepad1.y) {
@@ -168,10 +174,15 @@ public class FCD extends OpMode {
             intake.flowerStow();
         }
 
+        // CHANGED 12/18: CIRCLE (b) held = spin up. The gate opens once the flywheel is at speed
+        // and the ramp has finished moving, then STAYS open until Circle is let go
+        // (so it never closes on a ball that's going through).
         if (gamepad1.b) {
             shooter.spinUp();
+            if (shooter.isReady() && shooter.isRampReady()) shooter.openGate();
         } else {
             shooter.stop();
+            shooter.closeGate();
         }
         shooter.update();
 
@@ -183,6 +194,13 @@ public class FCD extends OpMode {
         // NEW 12/14: keep saving the pose, so restarting FCD mid-match continues from here.
         // Backup if the pose is ever lost: point the robot away from the drivers and press X.
         PoseStorage.save(follower.pose(), vision.getAlliance());
+
+        // NEW 12/18: ball count telemetry
+        telemetry.addLine();
+        telemetry.addData("BALLS", "%d / %d %s", intakeController.getCount(), IntakeController.MAX_BALLS,
+                intakeController.isFull() ? "  FULL" : "");
+        telemetry.addData("Intake mode", intakeController.getMode());
+        telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");   // NEW 12/18
 
         // NEW 12/14: auto-aim telemetry
         telemetry.addLine();
@@ -203,5 +221,6 @@ public class FCD extends OpMode {
     @Override
     public void stop() {
         vision.stop();
+        intakeController.stop();   // NEW 12/18
     }
 }
