@@ -52,7 +52,7 @@ public class Shooter {
 
     // NEW: ---- Control gains (TUNE THESE with ShooterTuner) ----
     public static double kS = 0.08;                    // power needed just to get the wheel turning (friction)
-    public static double kV = 0.0004424;       // power per tick/sec. Starting guess; ShooterTuner measures it.
+    public static double kV = 0.0004844;       // CHANGED 12/18: re-measured after the shooter change (was 0.0004424)
     public static double kP = 0.0032;                 // extra power per tick/sec of error
     public static final double NOMINAL_VOLTAGE = 12.0;
 
@@ -61,7 +61,15 @@ public class Shooter {
     public static double READY_TIME_MS = 100;         // must stay in the band this long before isReady() is true
 
     // NEW: ---- Shot detection (for tuning stats) ----
-    public static double SHOT_DIP = 150;              // a drop this far below target while ready counts as a shot
+    public static double SHOT_DIP = 20;               // CHANGED 12/18: was 150 (never triggered). Measured: one Nectar
+    // shot drops ~50, one Pollen ~30, just spinning wobbles ~10.
+
+    // NEW 12/18: ---- Paced feeding (one ball at a time) ----
+    // After a shot is detected, the transfer PAUSES until the flywheel is back up to speed.
+    // The gate stays open the whole time (it must never close on a ball).
+    public static double RESUME_TOLERANCE = 15;       // feed the next ball once within this of the target
+    public static double MIN_PAUSE_MS = 125;          // CHANGED 12/18: was 150. Pause at least this long after a shot
+    public static double MAX_PAUSE_MS = 1000;         // never pause longer than this (so it can't get stuck)
 
     // NEW 12/17: ---- Ramp servo (sets the gap for Pollen or Nectar) ----
     public static String RAMP_SERVO_NAME = "shooterramp";  // CHANGED 12/18: renamed in the config (was "limeservo")
@@ -71,10 +79,9 @@ public class Shooter {
     public enum Ramp { POLLEN, NECTAR }
 
     // NEW 12/18: ---- Gate servo (holds balls back until it's time to shoot) ----
-    // Both positions start at 0.5 so nothing moves until you tune them in ShooterTuner.
     public static String GATE_SERVO_NAME = "gate";       // name in the robot config
-    public static double GATE_CLOSED = 0.5;              // TUNE: blocks the balls
-    public static double GATE_OPEN = 0.5;                // TUNE: lets the balls through
+    public static double GATE_CLOSED = 0.95;             // CHANGED 12/18: tuned, blocks the balls
+    public static double GATE_OPEN = 0.74;               // CHANGED 12/18: tuned, lets the balls through
 
     // ---- Internals ----
     private static final double VELOCITY_FILTER = 0.5;   // 0 = no smoothing, closer to 1 = more smoothing (ready check only)
@@ -100,6 +107,15 @@ public class Shooter {
     private double lastShotMinVelocity = 0;
     private double lastRecoveryMs = 0;
     private int shotCount = 0;
+    // NEW 12/18: biggest drop below target seen since the flywheel was last READY (for setting SHOT_DIP)
+    private boolean dipArmed = false;
+    private double biggestDip = 0;
+    // NEW 12/18: paced feeding
+    private boolean feedArmed = false;      // true once at speed (first time) and after each pause ends
+    private boolean feedPaused = false;
+    private final ElapsedTime pauseTimer = new ElapsedTime();
+    private int shotsFired = 0;
+    private double lastPauseMs = 0;
 
     public Shooter(HardwareMap hardwareMap) {
         this.hardwareMap = hardwareMap;
@@ -195,6 +211,9 @@ public class Shooter {
         if (Math.abs(newTarget - targetVelocity) > READY_TOLERANCE) {
             inBand = false;
             recovering = false;
+            dipArmed = false;      // NEW 12/18: a speed change isn't a shot
+            feedArmed = false;     // NEW 12/18
+            feedPaused = false;
         }
         targetVelocity = newTarget;
     }
@@ -237,6 +256,9 @@ public class Shooter {
             motor.setPower(0);
             inBand = false;
             recovering = false;
+            dipArmed = false;      // NEW 12/18
+            feedArmed = false;     // NEW 12/18
+            feedPaused = false;
             return;
         }
 
@@ -254,6 +276,12 @@ public class Shooter {
         boolean wasReady = isReady();
         updateReady();
         updateShotStats(wasReady);
+
+        // NEW 12/18: measure the real dip a ball causes (only after the wheel has been READY)
+        if (isReady()) dipArmed = true;
+        if (dipArmed) biggestDip = Math.max(biggestDip, targetVelocity - velocity);
+
+        updateFeedPacing();   // NEW 12/18
     }
 
     /**
@@ -296,7 +324,45 @@ public class Shooter {
     /** Time from the speed dropping (ball going through) until isReady() was true again. */
     public double getLastRecoveryMs() { return lastRecoveryMs; }
     public int getShotCount() { return shotCount; }
+    // ================= Paced feeding (NEW 12/18) =================
+
+    private void updateFeedPacing() {
+        if (!feedArmed && !feedPaused && isReady()) feedArmed = true;     // first time at speed
+
+        // A ball just went through: pause the feed
+        if (feedArmed && !feedPaused && velocity < targetVelocity - SHOT_DIP) {
+            feedPaused = true;
+            feedArmed = false;
+            pauseTimer.reset();
+            shotsFired++;
+        }
+        // Back up to speed (or waited too long): feed again
+        if (feedPaused) {
+            boolean recovered = filteredVelocity >= targetVelocity - RESUME_TOLERANCE;
+            double ms = pauseTimer.milliseconds();
+            if ((ms >= MIN_PAUSE_MS && recovered) || ms >= MAX_PAUSE_MS) {
+                feedPaused = false;
+                feedArmed = true;
+                lastPauseMs = ms;
+            }
+        }
+    }
+
+    /** NEW 12/18: true when the transfer may push the next ball in. False while spinning up or recovering. */
+    public boolean canFeed() { return feedArmed && !feedPaused && isRampReady(); }
+    public boolean isFeedPaused() { return feedPaused; }
+    /** NEW 12/18: shots seen by the paced feeding (since the last resetShotStats). */
+    public int getShotsFired() { return shotsFired; }
+    /** NEW 12/18: how long the last pause between balls took. */
+    public double getLastPauseMs() { return lastPauseMs; }
+
+    /** NEW 12/18: the biggest drop below target since the last reset (Back in ShooterTuner). */
+    public double getBiggestDip() { return biggestDip; }
+
     public void resetShotStats() {
+        biggestDip = 0;            // NEW 12/18
+        shotsFired = 0;
+        lastPauseMs = 0;
         shotCount = 0;
         lastShotMinVelocity = 0;
         lastRecoveryMs = 0;

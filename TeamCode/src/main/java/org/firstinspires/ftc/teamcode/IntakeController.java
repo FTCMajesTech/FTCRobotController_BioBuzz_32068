@@ -7,7 +7,8 @@ package org.firstinspires.ftc.teamcode;
 //   Fewer than 4 balls ... intake IN, transfer forward (normal)
 //   4 balls (FULL) ....... intake REVERSES (pushes extra balls away),
 //                          transfer keeps running forward SLOWER to hold the balls at the gate
-//   Shooting ............. transfer runs at FULL speed to feed the shooter (even when full)
+//   Shooting ............. CHANGED 12/18: transfer feeds one ball at a time (stops between balls
+//                          while the flywheel recovers), even when full
 //   Manual OUTTAKE ....... intake + transfer reverse (override, highest priority)
 //   Manual INTAKE ........ intake + transfer forward, ignores the count (override)
 //
@@ -48,9 +49,10 @@ public class IntakeController {
      * Call once every loop.
      * @param manualIn  override button held: intake + transfer forward no matter the count
      * @param manualOut override button held: intake + transfer reverse
-     * @param shooting  shooter is on: transfer runs full speed to feed it
+     * @param shooting  shooter is on (Circle held)
+     * @param feedNow   NEW 12/18: shooter says the next ball may go in (gate open, flywheel at speed)
      */
-    public void update(boolean manualIn, boolean manualOut, boolean shooting) {
+    public void update(boolean manualIn, boolean manualOut, boolean shooting, boolean feedNow) {
         sensor.update();
 
         // ---- Count new balls (but not ones rolling back out during an outtake) ----
@@ -83,7 +85,9 @@ public class IntakeController {
 
             if (shooting) {
                 mode = Mode.SHOOTING;
-                intake.transferOn();                        // full speed to feed the shooter
+                // CHANGED 12/18: feed only when the shooter is ready for the next ball
+                if (feedNow) intake.transferOn();
+                else intake.transferOff();
             } else if (full) {
                 mode = Mode.FULL;
                 intake.setTransferPower(FULL_TRANSFER_POWER);

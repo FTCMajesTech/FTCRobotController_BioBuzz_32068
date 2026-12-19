@@ -14,7 +14,8 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Y / X ........... raise / lower the picked setting (hold LEFT BUMPER for smaller steps)
  *   Hold B .......... kV test: runs the motor at a fixed power with no speed control
  *   Right bumper .... after a kV test, copy the measured kV into the live setting
- *   Right trigger ... CHANGED 12/18: OPENS THE GATE and runs the transfer (test shots)
+ *   Right trigger ... CHANGED 12/18: OPENS THE GATE and feeds ONE BALL AT A TIME:
+ *                     the transfer pauses after each shot until the flywheel is back to speed
  *   Left trigger .... CHANGED 12/18: hold = POLLEN mode (Pollen ramp + Pollen speed).
  *                     Let go = NECTAR mode. Switching shows how long the speed change takes.
  *
@@ -63,7 +64,7 @@ public class ShooterTuner extends OpMode {
     private double kvTestVelocity = 0;
 
     // Which setting the Y/X buttons change
-    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER, GATE_CLOSED, GATE_OPEN }   // CHANGED 12/18: added brake power and gate
+    private enum Setting { KS, KV, KP, TOLERANCE, RAMP_POLLEN, RAMP_NECTAR, BRAKE_POWER, GATE_CLOSED, GATE_OPEN, SHOT_DIP, RESUME_TOL }   // CHANGED 12/18: added brake power and gate
     private Setting selected = Setting.KP;
 
     @Override
@@ -148,7 +149,7 @@ public class ShooterTuner extends OpMode {
         // the gate stays open so you can see the position you're tuning.
         boolean feeding = gamepad1.right_trigger > 0.2;
         shooter.setGate(feeding || selected == Setting.GATE_OPEN);
-        if (feeding) {
+        if (feeding && shooter.canFeed()) {   // CHANGED 12/18: pauses between balls
             intake.transferOn();
         } else {
             intake.transferOff();
@@ -185,10 +186,16 @@ public class ShooterTuner extends OpMode {
         telemetry.addData((selected == Setting.GATE_CLOSED ? "> " : "  ") + "Gate CLOSED pos", "%.3f", Shooter.GATE_CLOSED);
         telemetry.addData((selected == Setting.GATE_OPEN ? "> " : "  ") + "Gate OPEN pos (gate opens while picked)", "%.3f", Shooter.GATE_OPEN);
         telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");
+        telemetry.addData((selected == Setting.SHOT_DIP ? "> " : "  ") + "Shot dip (counts as a shot)", "%.0f", Shooter.SHOT_DIP);   // NEW 12/18
+        telemetry.addData((selected == Setting.RESUME_TOL ? "> " : "  ") + "Resume within (feed next ball)", "%.0f", Shooter.RESUME_TOLERANCE);   // NEW 12/18
         telemetry.addLine();
         telemetry.addData("kV test speed (hold B)", "%.0f ticks/s", kvTestVelocity);
         telemetry.addData("Measured kV (R bumper to use)", "%.7f", measuredKv);
         telemetry.addLine();
+        telemetry.addData("BIGGEST DIP (Back = reset)", "%.0f ticks/s", shooter.getBiggestDip());   // NEW 12/18
+        telemetry.addData("Feed", shooter.isFeedPaused() ? "PAUSED (recovering)" : (shooter.canFeed() ? "ready to feed" : "waiting for speed"));   // NEW 12/18
+        telemetry.addData("Shots fired", shooter.getShotsFired());   // NEW 12/18
+        telemetry.addData("Last pause between balls", "%.0f ms", shooter.getLastPauseMs());   // NEW 12/18
         telemetry.addData("Shots counted", shooter.getShotCount());
         telemetry.addData("Last shot lowest speed", "%.0f", shooter.getLastShotMinVelocity());
         telemetry.addData("Last shot recovery", "%.0f ms", shooter.getLastRecoveryMs());
@@ -234,6 +241,12 @@ public class ShooterTuner extends OpMode {
             case GATE_CLOSED:
                 Shooter.GATE_CLOSED = Math.max(0, Math.min(1, Shooter.GATE_CLOSED + direction * 0.01 * scale));
                 shooter.refreshGate();
+                break;
+            case SHOT_DIP:   // NEW 12/18: 10 per press, 1 with LEFT BUMPER held
+                Shooter.SHOT_DIP = Math.max(10, Shooter.SHOT_DIP + direction * 10 * scale);
+                break;
+            case RESUME_TOL:   // NEW 12/18: 5 per press, 1 with LEFT BUMPER held
+                Shooter.RESUME_TOLERANCE = Math.max(5, Shooter.RESUME_TOLERANCE + direction * 5 * (fine ? 0.2 : 1.0));
                 break;
             case GATE_OPEN:
                 Shooter.GATE_OPEN = Math.max(0, Math.min(1, Shooter.GATE_OPEN + direction * 0.01 * scale));

@@ -162,9 +162,11 @@ public class FCD extends OpMode {
         //   LEFT BUMPER (held) ... manual OUTTAKE override (intake + transfer reverse)
         //   RIGHT BUMPER (held) .. manual INTAKE override (runs even when full)
         //   DPAD DOWN ............ reset the ball count to 0
-        //   CIRCLE / B (held) .... shooter on, and the transfer runs full speed to feed it
+        //   CIRCLE / B (held) .... shooter on. CHANGED 12/18: feeds ONE BALL AT A TIME (the transfer
+        //                          pauses after each shot until the flywheel is back to speed)
         if (gamepad1.dpadDownWasPressed()) intakeController.resetCount();
-        intakeController.update(gamepad1.right_bumper, gamepad1.left_bumper, gamepad1.b);
+        boolean feedNow = shooter.isGateOpen() && shooter.canFeed();     // NEW 12/18
+        intakeController.update(gamepad1.right_bumper, gamepad1.left_bumper, gamepad1.b, feedNow);
         if (intakeController.justBecameFull()) gamepad1.rumble(500);   // NEW 12/18: buzz at 4 balls
 
         // Y = flower intake servos (hold to deploy, release to stow)
@@ -201,6 +203,7 @@ public class FCD extends OpMode {
                 intakeController.isFull() ? "  FULL" : "");
         telemetry.addData("Intake mode", intakeController.getMode());
         telemetry.addData("Gate", shooter.isGateOpen() ? "OPEN" : "closed");   // NEW 12/18
+        telemetry.addData("Feed", shooter.isFeedPaused() ? "PAUSED (recovering)" : (feedNow ? "feeding" : "waiting"));   // NEW 12/18
 
         // NEW 12/14: auto-aim telemetry
         telemetry.addLine();
