@@ -161,6 +161,9 @@ public class REDTOPSOLO extends OpMode {
         intake = new Intake(hardwareMap);
 
         follower = Constants.create(hardwareMap);
+
+        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.RED);
+
         follower.setPose(start);   // added: tells the follower where the robot starts
     }
 
@@ -169,6 +172,7 @@ public class REDTOPSOLO extends OpMode {
         schedule(
                 sequential(
                         flowerStow(),                   // reset the flower intake at the start
+                        actions.shootPollen(2000),
                         follow(follower, path1()),
 
                         intakeOn(),                     // intake on for path 2
@@ -193,10 +197,17 @@ public class REDTOPSOLO extends OpMode {
     public void loop() {
         follower.update();
         Scheduler.execute();
+        actions.update();
+        actions.telemetry(telemetry);
 
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading", follower.pose().heading());
         telemetry.update();
+    }
+
+    @Override
+    public void stop() {
+        actions.stop();
     }
 }
