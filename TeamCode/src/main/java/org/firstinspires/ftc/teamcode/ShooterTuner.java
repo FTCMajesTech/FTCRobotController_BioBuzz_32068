@@ -15,7 +15,9 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
  *   Hold B .......... kV test: runs the motor at a fixed power with no speed control
  *   Right bumper .... after a kV test, copy the measured kV into the live setting
  *   Right trigger ... CHANGED 12/18: OPENS THE GATE and feeds ONE BALL AT A TIME:
- *                     the transfer pauses after each shot until the flywheel is back to speed
+ *                     the transfer pauses after each shot until the flywheel is back to speed.
+ *                     NEW 12/18: the intake also runs (at Intake.IN_POWER) the whole time it's held,
+ *                     the same as in FCD
  *   Left trigger .... CHANGED 12/18: hold = POLLEN mode (Pollen ramp + Pollen speed).
  *                     Let go = NECTAR mode. Switching shows how long the speed change takes.
  *
@@ -154,6 +156,9 @@ public class ShooterTuner extends OpMode {
         } else {
             intake.transferOff();
         }
+        // NEW 12/18: intake runs while feeding (doesn't pause, same as FCD)
+        if (feeding) intake.in();
+        else intake.stop();
 
         // ---- Telemetry ----
         telemetry.addData("Flywheel", flywheelOn ? "ON" : "off");
@@ -208,6 +213,7 @@ public class ShooterTuner extends OpMode {
         shooter.update();
         shooter.closeGate();   // NEW 12/18
         intake.transferOff();
+        intake.stop();         // NEW 12/18
     }
 
     private void changeSetting(int direction, boolean fine) {
