@@ -2,6 +2,8 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.qualcomm.robotcore.hardware.DcMotorSimple.Direction.FORWARD;
 
+import android.annotation.SuppressLint;
+
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
@@ -58,6 +60,8 @@ public class FCD extends OpMode {
     // NEW 12/18: the whole shooting process on the right trigger
     private ShootSequence shootSequence;
     private boolean wasUnjamming = false;   // NEW 12/18
+    // NEW 12/18: live tuning with the dpad (left/right = pick, up/down = change)
+    private int tunePick = 0;               // 0 = max feed pulse, 1 = pause between balls, 2 = transfer feed power
 
 
     @Override
@@ -139,6 +143,7 @@ public class FCD extends OpMode {
         headingOffset = -forwardRad;
     }
 
+    @SuppressLint("DefaultLocale")
     @Override
     public void loop() {
         // Drive controls
@@ -185,13 +190,13 @@ public class FCD extends OpMode {
         //   aim -> ramp + speed -> gate opens when ready AND aimed -> one ball at a time ->
         //   when empty: gate closes, flywheel stops, back to intaking.
         // The intake runs AUTOMATICALLY:
-        //   LEFT TRIGGER (held) .. manual OUTTAKE override (intake + transfer reverse)
         //   LEFT BUMPER .......... reset the ball count to 0
         //   (CHANGED 12/18: the manual intake override was removed)
-        // CHANGED 12/18: RIGHT BUMPER (held) = UNJAM (was Circle). Gate opens, intake + transfer reverse
-        // at full speed, flywheel runs backward, to push a ball stuck above the gate back out.
+        // CHANGED 12/18: LEFT TRIGGER (held) = the ONE OUTTAKE (was right bumper; the plain
+        // intake-only outtake was removed). Gate opens, intake + transfer reverse at full speed,
+        // flywheel runs backward, so EVERYTHING comes out, including a ball stuck above the gate.
         // Stops shooting. When let go: gate closes, flywheel stops, ball count resets to 0.
-        boolean unjam = gamepad1.right_bumper;
+        boolean unjam = gamepad1.left_trigger > 0.3;
         if (unjam) {
             shootSequence.cancel();
             shooter.setUnjam(true);
@@ -211,10 +216,21 @@ public class FCD extends OpMode {
         if (!unjam) shootSequence.update(shootHeld, aimedOk, forced);   // paused during unjam
 
         if (gamepad1.leftBumperWasPressed()) intakeController.resetCount();   // CHANGED 12/18: was dpad down
-        boolean outtakeHeld = gamepad1.left_trigger > 0.3;   // CHANGED 12/18: was left bumper
-        intakeController.update(false, outtakeHeld || unjam,   // CHANGED 12/18: no manual intake; unjam = full reverse
+        intakeController.update(false, unjam,   // CHANGED 12/18: the left-trigger outtake reverses everything
                 shootSequence.isActive(), shootSequence.feedNow(), !shooter.isGateOpen());
         if (intakeController.justBecameFull()) gamepad1.runRumbleEffect(FULL_RUMBLE);   // CHANGED 12/18: 1 s pattern at 4 balls
+
+        // NEW 12/18: LIVE TUNING on the dpad. LEFT/RIGHT pick, UP/DOWN change.
+        // Changes only last until the robot restarts: write the final numbers into the code.
+        if (gamepad1.dpadRightWasPressed()) tunePick = (tunePick + 1) % 3;
+        if (gamepad1.dpadLeftWasPressed()) tunePick = (tunePick + 2) % 3;
+        int tuneDir = gamepad1.dpadUpWasPressed() ? 1 : (gamepad1.dpadDownWasPressed() ? -1 : 0);
+        if (tuneDir != 0) {
+            if (tunePick == 0) Shooter.MAX_FEED_MS = Math.max(50, Shooter.MAX_FEED_MS + 25 * tuneDir);        // Shooter.java
+            if (tunePick == 1) Shooter.MIN_PAUSE_MS = Math.max(50, Shooter.MIN_PAUSE_MS + 25 * tuneDir);      // Shooter.java
+            if (tunePick == 2) IntakeController.SHOOT_TRANSFER_POWER = Math.max(0.1, Math.min(1.0,
+                    IntakeController.SHOOT_TRANSFER_POWER + 0.05 * tuneDir));                                // IntakeController.java
+        }
 
         // Y = flower intake servos (hold to deploy, release to stow)
         if (gamepad1.y) {
@@ -234,7 +250,7 @@ public class FCD extends OpMode {
         telemetry.addData("BALLS", "%d/%d  [%s]%s", intakeController.getCount(), IntakeController.MAX_BALLS,
                 intakeController.getBallList(), intakeController.isFull() ? "   FULL" : "");   // P = Pollen, N = Nectar, first = next shot
         telemetry.addData("INTAKE", intakeController.getMode());
-        telemetry.addData("SHOOTER", unjam ? "UNJAM" : shootSequence.getState().toString()
+        telemetry.addData("SHOOTER", unjam ? "OUTTAKE (everything)" : shootSequence.getState().toString()
                 + (shootSequence.getForced() == null ? "" : "  (all " + shootSequence.getForced() + ")"));
 
         // Only while spinning up: exactly what the gate is still waiting for
@@ -256,9 +272,20 @@ public class FCD extends OpMode {
                     shooter.isGateOpen() ? "OPEN" : "closed",
                     shooter.isFeedPaused() ? "paused" : (shootSequence.feedNow() ? "feeding" : "-"),
                     Math.max(0, shootSequence.getPulsesLeft()));
-            telemetry.addData("LAST BALL", "%s after %.0f ms", shooter.wasLastShotSeen() ? "shot seen" : "TIMER (no dip)",
-                    shooter.getLastFeedMs());   // NEW 12/18: tells you if shot detection is working
+
         }
+
+        // NEW 12/18: how the last ball's feed pulse ended (stays on screen after the volley)
+        if (shooter.getShotsFired() > 0) {
+            telemetry.addData("LAST BALL", "%s after %.0f ms, then paused %.0f ms",
+                    shooter.wasLastShotSeen() ? "shot seen" : "TIMER (no dip)",
+                    shooter.getLastFeedMs(), shooter.getLastPauseMs());
+        }
+        // NEW 12/18: live tuning line (">" = picked)
+        telemetry.addData("TUNE (dpad)", "%sfeed %.0f ms  %spause %.0f ms  %spower %.2f",
+                tunePick == 0 ? ">" : "", Shooter.MAX_FEED_MS,
+                tunePick == 1 ? ">" : "", Shooter.MIN_PAUSE_MS,
+                tunePick == 2 ? ">" : "", IntakeController.SHOOT_TRANSFER_POWER);
 
         telemetry.addData("CAMERA", vision.hasTarget()
                 ? String.format("sees tags, %.0f in", vision.getTargetDistanceIn()) : "NO TAGS");
