@@ -2,8 +2,6 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.qualcomm.robotcore.hardware.DcMotorSimple.Direction.FORWARD;
 
-import android.annotation.SuppressLint;
-
 import com.pedropathing.follower.Follower;
 import com.pedropathing.math.Pose;
 import com.qualcomm.hardware.rev.RevHubOrientationOnRobot;
@@ -143,7 +141,6 @@ public class FCD extends OpMode {
         headingOffset = -forwardRad;
     }
 
-    @SuppressLint("DefaultLocale")
     @Override
     public void loop() {
         // Drive controls
@@ -213,7 +210,8 @@ public class FCD extends OpMode {
         boolean aimedOk = aiming && autoAim.hasTarget() && autoAim.isAimed(follower);
         // CHANGED 12/18: Cross / Circle force one ball setting for the whole volley
         Shooter.Ramp forced = shootAuto ? null : (shootNectar ? Shooter.Ramp.NECTAR : (shootPollen ? Shooter.Ramp.POLLEN : null));
-        if (!unjam) shootSequence.update(shootHeld, aimedOk, forced);   // paused during unjam
+        double distanceIn = vision.hasTarget() ? vision.getTargetDistanceIn() : -1;   // NEW 12/19: speed from distance
+        if (!unjam) shootSequence.update(shootHeld, aimedOk, forced, distanceIn);   // paused during unjam
 
         if (gamepad1.leftBumperWasPressed()) intakeController.resetCount();   // CHANGED 12/18: was dpad down
         intakeController.update(false, unjam,   // CHANGED 12/18: the left-trigger outtake reverses everything
@@ -266,6 +264,8 @@ public class FCD extends OpMode {
         }
         // Only while shooting: ball setting, speed, gate, feed
         if (shootSequence.isActive()) {
+            telemetry.addData("SPEED FROM", shootSequence.getDistanceUsed() >= 0
+                    ? String.format("%.0f in", shootSequence.getDistanceUsed()) : "fixed (no tags)");   // NEW 12/19
             telemetry.addData("SHOT", "%s  %.0f/%.0f  gate %s  %s  left %d",
                     shooter.getRamp() == Shooter.Ramp.POLLEN ? "Pollen" : "Nectar",
                     shooter.getVelocity(), shooter.getTargetVelocity(),

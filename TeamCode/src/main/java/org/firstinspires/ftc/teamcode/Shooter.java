@@ -42,6 +42,19 @@ public class Shooter {
     // Later these become distance -> speed tables (one per ball) using the Limelight.
     public static double NECTAR_VELOCITY = 1250;      // ticks/sec, with RAMP_NECTAR
     public static double POLLEN_VELOCITY = 1130;      // ticks/sec, with RAMP_POLLEN
+    // (these two are used when the Limelight can't see the tags)
+
+    // NEW 12/19: ---- SPEED FROM DISTANCE (Limelight) ----
+    // Measured 12/19 in ShooterTuner: distance to the Hive (inches) -> flywheel speed that scores.
+    // Between points the speed is filled in on a straight line. Closer than the first point or
+    // farther than the last one, the end value is used (no guessing beyond what was tested).
+    // To add a point: put the distance in *_DIST and its speed in *_SPEED at the same position,
+    // distances from nearest to farthest.
+    public static boolean USE_DISTANCE = true;
+    public static double[] NECTAR_DIST  = {   51,   59,   64,   72 };
+    public static double[] NECTAR_SPEED = { 1240, 1250, 1280, 1340 };
+    public static double[] POLLEN_DIST  = {   51,   59,   64,   70 };
+    public static double[] POLLEN_SPEED = { 1100, 1130, 1150, 1230 };
 
     // NEW 12/18: ---- Braking ----
     // When switching from Nectar speed down to Pollen speed, the heavy flywheel would take a long
@@ -197,6 +210,27 @@ public class Shooter {
     public void setForBall(Ramp ball) {
         setRamp(ball);
         setTargetVelocity(speedFor(ball));
+    }
+
+    /** NEW 12/19: same, but the speed comes from the distance table. distanceIn < 0 = unknown (fixed speed). */
+    public void setForBall(Ramp ball, double distanceIn) {
+        setRamp(ball);
+        setTargetVelocity(speedFor(ball, distanceIn));
+    }
+
+    /** NEW 12/19: flywheel speed for a ball type at a distance (inches). distanceIn < 0 = unknown. */
+    public static double speedFor(Ramp ball, double distanceIn) {
+        if (!USE_DISTANCE || distanceIn < 0) return speedFor(ball);
+        double[] d = ball == Ramp.POLLEN ? POLLEN_DIST : NECTAR_DIST;
+        double[] v = ball == Ramp.POLLEN ? POLLEN_SPEED : NECTAR_SPEED;
+        if (distanceIn <= d[0]) return v[0];
+        for (int i = 1; i < d.length; i++) {
+            if (distanceIn <= d[i]) {
+                double f = (distanceIn - d[i - 1]) / (d[i] - d[i - 1]);
+                return v[i - 1] + f * (v[i] - v[i - 1]);
+            }
+        }
+        return v[v.length - 1];
     }
 
     /** NEW 12/18: the flywheel speed for a ball type. */

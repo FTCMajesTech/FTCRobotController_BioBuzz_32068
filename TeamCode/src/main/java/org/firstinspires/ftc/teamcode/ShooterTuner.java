@@ -49,6 +49,19 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 @TeleOp(name = "ShooterTuner", group = "Tuning")
 public class ShooterTuner extends OpMode {
 
+    // NEW 12/19: ---- DISTANCE TUNING (Limelight) ----
+    // Stand at a distance, aim at the Hive, adjust the speed (dpad up/down) until shots go in,
+    // then press the RIGHT STICK (click it in) to RECORD "distance -> speed" for the current ball
+    // mode. LEFT STICK click = undo the last point for the current mode.
+    // In INIT: Circle = red alliance, Square = blue (the Limelight only uses your alliance's tags).
+    private Vision vision;
+    private final java.util.TreeMap<Integer, Integer> nectarPoints = new java.util.TreeMap<>();
+    private final java.util.TreeMap<Integer, Integer> pollenPoints = new java.util.TreeMap<>();
+    private final java.util.ArrayList<Integer> nectarOrder = new java.util.ArrayList<>();
+    private final java.util.ArrayList<Integer> pollenOrder = new java.util.ArrayList<>();
+    private boolean wasRightStick = false, wasLeftStick = false;
+    private String recordMsg = "";
+
     private Shooter shooter;
     private Intake intake;
 
@@ -74,7 +87,18 @@ public class ShooterTuner extends OpMode {
         shooter = new Shooter(hardwareMap);
         intake = new Intake(hardwareMap);
         intake.flowerStow();
+        vision = new Vision(hardwareMap);   // NEW 12/19
+        if (PoseStorage.hasPose()) vision.setAlliance(PoseStorage.getAlliance());
         telemetry.addLine("ShooterTuner ready. Controls are listed at the top of ShooterTuner.java.");
+        telemetry.update();
+    }
+
+    /** NEW 12/19: pick the alliance in INIT so the Limelight uses the right tags. */
+    @Override
+    public void init_loop() {
+        if (gamepad1.bWasPressed()) vision.setAlliance(Vision.Alliance.RED);
+        if (gamepad1.xWasPressed()) vision.setAlliance(Vision.Alliance.BLUE);
+        telemetry.addData("Alliance (Circle = red, Square = blue)", vision.getAlliance());
         telemetry.update();
     }
 
@@ -162,7 +186,39 @@ public class ShooterTuner extends OpMode {
         if (feeding) intake.in();
         else intake.stop();
 
+        // ---- NEW 12/19: distance tuning ----
+        vision.update();
+        boolean rs = gamepad1.right_stick_button, ls = gamepad1.left_stick_button;
+        java.util.TreeMap<Integer, Integer> points = ballMode == Shooter.Ramp.POLLEN ? pollenPoints : nectarPoints;
+        java.util.ArrayList<Integer> order = ballMode == Shooter.Ramp.POLLEN ? pollenOrder : nectarOrder;
+        if (rs && !wasRightStick) {
+            if (vision.hasTarget()) {
+                int d = (int) Math.round(vision.getTargetDistanceIn());
+                int v = (int) Math.round(Shooter.speedFor(ballMode));
+                points.put(d, v);
+                order.remove(Integer.valueOf(d));
+                order.add(d);
+                recordMsg = "recorded " + ballMode + "  " + d + " in -> " + v;
+            } else {
+                recordMsg = "NOT recorded: no tags seen";
+            }
+        }
+        if (ls && !wasLeftStick && !order.isEmpty()) {
+            int d = order.remove(order.size() - 1);
+            points.remove(d);
+            recordMsg = "removed " + ballMode + "  " + d + " in";
+        }
+        wasRightStick = rs;
+        wasLeftStick = ls;
+
         // ---- Telemetry ----
+        telemetry.addData("DISTANCE", vision.hasTarget()
+                ? String.format("%.1f in   (click R stick = record, L stick = undo)", vision.getTargetDistanceIn())
+                : "NO TAGS - aim at the Hive");                                                  // NEW 12/19
+        telemetry.addData("NECTAR table", tableText(nectarPoints));                               // NEW 12/19
+        telemetry.addData("POLLEN table", tableText(pollenPoints));                               // NEW 12/19
+        if (!recordMsg.isEmpty()) telemetry.addData("Last", recordMsg);
+        telemetry.addLine();
         telemetry.addData("Flywheel", flywheelOn ? "ON" : "off");
         // NEW 12/18
         telemetry.addData("BALL MODE (hold L trigger = Pollen)", ballMode);
@@ -215,8 +271,20 @@ public class ShooterTuner extends OpMode {
         telemetry.update();
     }
 
+    /** NEW 12/19: "40in 1180 | 56in 1250 | ..." (nearest first) */
+    private static String tableText(java.util.TreeMap<Integer, Integer> points) {
+        if (points.isEmpty()) return "(none yet)";
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<Integer, Integer> e : points.entrySet()) {
+            if (sb.length() > 0) sb.append(" | ");
+            sb.append(e.getKey()).append("in ").append(e.getValue());
+        }
+        return sb.toString();
+    }
+
     @Override
     public void stop() {
+        vision.stop();   // NEW 12/19
         shooter.stop();
         shooter.update();
         shooter.closeGate();   // NEW 12/18
