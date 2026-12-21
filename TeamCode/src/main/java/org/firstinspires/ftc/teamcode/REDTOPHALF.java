@@ -26,30 +26,46 @@ public class REDTOPHALF extends OpMode {
 
     private AutoActions actions;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();
+    private final PoseFactory poseFactory = PoseFactory.degrees().mirrorX(70.75).mirrorY(70.75);
 
     //---------------- POSES ----------------
-    private final Pose start = poseFactory.of(55.75, 7, 90);
-    private final Pose path1 = poseFactory.of(9.75, 95.75, 0);
-    private final Pose path1Control1 = poseFactory.of(7.75, 55.75, 0);
-    private final Pose point2Start = poseFactory.of(22.75, 10.75, 180);
-    private final Pose point2 = poseFactory.of(10.75, 7.75, 180);
-    private final Pose point3Start = poseFactory.of(10.75, 7.75, 180);
-    private final Pose point3 = poseFactory.of(55.75, 10.75, 90);
-    private final Pose point3Control1 = poseFactory.of(55.75, 37.75, 0);
-    private final Pose point4 = poseFactory.of(64.75, 130.75, 270);
-    private final Pose point4Control1 = poseFactory.of(70.75, 67.75, 0);
-    private final Pose point5 = poseFactory.of(46.75, 106.75, 90);
-    private final Pose point6Start = poseFactory.of(46.75, 106.75, 90);
-    private final Pose point6 = poseFactory.of(46.75, 130.75, 90);
-    private final Pose point7 = poseFactory.of(46.75, 109.75, 90);
-    private final Pose point8Start = poseFactory.of(46.75, 109.75, 90);
-    private final Pose point8 = poseFactory.of(13.75, 94.75, 0);
-
-
+    private final Pose start = poseFactory.of(55.75, 7.75, 90);
+    private final Pose point1 = poseFactory.of(29.75, 47.75, 180);
+    private final Pose point1Control1 = poseFactory.of(27.75, 20.75, 0);
+    private final Pose point2Start = poseFactory.of(29.75, 47.75, 180);
+    private final Pose point2 = poseFactory.of(15.1, 47.75, 180);
+    private final Pose point3Start = poseFactory.of(15.1, 47.75, 180);
+    private final Pose point3 = poseFactory.of(29.75, 47.75, 180);
+    private final Pose point4Start = poseFactory.of(29.75, 47.75, 180);
+    private final Pose point4 = poseFactory.of(39.75, 106.75, 270);
+    private final Pose point4Control1 = poseFactory.of(14.75, 87.75, 0);
+    private final Pose point5Start = poseFactory.of(39.75, 106.75, 270);
+    private final Pose point5 = poseFactory.of(59.75, 133.75, 270);
+    private final Pose point5Control1 = poseFactory.of(61.75, 103.75, 0);
+    private final Pose point6Start = poseFactory.of(59.75, 133.75, 270);
+    private final Pose point6 = poseFactory.of(9.75, 94.75, 0);
+    private final Pose point6Control1 = poseFactory.of(33.75, 86.75, 0);
     // ---------------- PATHS ----------------
     public Path path1() {
-        return Paths.curve(start, path1Control1, path1).linear(start, path1);
+        return Paths.curve(start, point1Control1, point1).linear(start, point1);
+    }
+
+    public Path path2() {
+        return Paths.line(point2Start, point2).linear(point2Start, point2).with(Constants.foresightConfig.maxPathSpeed.at(0.5));
+    }
+    public Path path3() {
+        return Paths.line(point3Start, point3).linear(point3Start, point3);
+    }
+    public Path path4() {
+        return Paths.curve(point4Start, point4Control1, point4).linear(point4Start, point4);
+    }
+
+
+    public Path path5() {
+        return Paths.curve(point5Start, point5Control1, point5).linear(point5Start, point5);
+    }
+    public Path path6() {
+        return Paths.curve(point6Start, point6Control1, point6).linear(point6Start, point6);
     }
 
     // ---------------- COMMANDS ----------------
@@ -94,7 +110,7 @@ public class REDTOPHALF extends OpMode {
 
         follower = Constants.create(hardwareMap);
 
-        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.RED);
+        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.BLUE);
 
         follower.setPose(start);   // added: tells the follower where the robot starts
     }
@@ -104,9 +120,26 @@ public class REDTOPHALF extends OpMode {
         schedule(
                 sequential(
                         flowerStow(),                   // reset the flower intake at the start
-                        actions.shootPollen(4000),
+                        actions.shootPollen(3500),
 
-                        follow(follower, path1())
+                        follow(follower, path1()),
+                        flowerActive(),
+                        actions.intakeOn(),
+                        follow(follower, path2()),
+
+                        waitMs(3000),
+
+                        follow(follower, path3()),
+                        waitMs(500),
+                        flowerStow(),
+                        actions.intakeOff(),
+
+                        follow(follower, path4()),
+                        follow(follower, path5()),
+                        actions.shootPollen(4000),
+                        follow(follower, path6())
+
+
                 )
         );
     }
