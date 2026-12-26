@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.conditional;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 import static com.pedropathing.ivy.groups.Groups.deadline;
 
@@ -19,9 +20,7 @@ import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 // =====================================================================================
-// HIVE TIP CHECK. Shoot 4 preloads, check the Hive, do the first intake, then:
-//   TIPPED (or unknown) .. far end, second intake, shoot again, end spot (same as before)
-//   NOT TIPPED ........... back to the start spot, shoot the same CELL again, end spot
+//
 //
 // =====================================================================================
 @Autonomous(name="REDTOPFULL", group="Robot")
@@ -160,18 +159,47 @@ public class REDTOPFULL extends OpMode {
                 .requiring();
     }
 
-    // Command to for a boolean variable to allow for route choosing (only between option a & b)
-    private Command chooseRoute() {
-        return Command.build()
-                .setStart(() -> readyToChoose = true)
-                .setExecute(() -> {})
-                .setDone(() -> true)
-                .setEnd(interrupted -> {})
-                .requiring();
+    private Command tippedRoute() {
+        return sequential(
+                follow(follower, path4()),
+                follow(follower, path5()),
+                actions.shootPollen(3000),
+
+                follow(follower, path6()),
+                flowerActive(),
+                actions.intakeOn(),
+                deadline(waitMs(3000), follow(follower,path7())),
+
+                follow(follower,path8()),
+                waitMs(500),
+                flowerStow(),
+                actions.intakeOff(),
+
+                follow(follower,parkforTipped())
+        );
+    }
+
+    private Command notTippedRoute() {
+        return sequential(
+                follow(follower, pathReturn()),
+                actions.shootPollen(3000),
+
+                follow(follower, flowerforNotTipped()),
+                flowerActive(),
+                actions.intakeOn(),
+                deadline(waitMs(3000), follow(follower,path7())),
+
+                follow(follower,path8()),
+                waitMs(500),
+                flowerStow(),
+                actions.intakeOff(),
+
+                follow(follower, parkforNotTipped())
+        );
     }
 
 
-    
+
     @Override
     public void init() {
         Scheduler.reset();
@@ -183,7 +211,7 @@ public class REDTOPFULL extends OpMode {
         actions.watchHive();
 
         follower.setPose(start);
-        flowerStow();
+        intake.flowerStow();
     }
 
 
@@ -213,57 +241,9 @@ public class REDTOPFULL extends OpMode {
                         waitMs(500),
                         flowerStow(),
                         actions.intakeOff(),
-                        chooseRoute()
+                        conditional(actions::isHiveTipped, tippedRoute(), notTippedRoute())
                 )
         );
-    }
-
-
-
-    private void startTippedRoute() {
-        schedule(
-                sequential(
-                        follow(follower, path4()),
-                        follow(follower, path5()),
-                        actions.shootPollen(3000),
-
-                        follow(follower, path6()),
-                        flowerActive(),
-                        actions.intakeOn(),
-                        deadline(waitMs(3000), follow(follower,path7())),
-
-                        follow(follower,path8()),
-                        waitMs(500),
-                        flowerStow(),
-                        actions.intakeOff(),
-
-                        follow(follower,parkforTipped())
-                )
-        );
-    }
-
-
-
-    private void startNotTippedRoute() {
-        schedule(
-                sequential(
-                        follow(follower, pathReturn()),
-                        actions.shootPollen(3000),
-
-                        follow(follower, flowerforNotTipped()),
-                        flowerActive(),
-                        actions.intakeOn(),
-                        deadline(waitMs(3000), follow(follower,path7())),
-
-                        follow(follower,path8()),
-                        waitMs(500),
-                        flowerStow(),
-                        actions.intakeOff(),
-
-                        follow(follower, parkforNotTipped())
-                )
-        );
-
     }
 
 
@@ -272,11 +252,6 @@ public class REDTOPFULL extends OpMode {
     public void loop() {
         follower.update();
         Scheduler.execute();
-        if (readyToChoose && !routeChosen) {            // NEW 12/24: runs once
-            routeChosen = true;
-            if (actions.isHiveTipped()) startTippedRoute();
-            else startNotTippedRoute();
-        }
         actions.update();
         actions.telemetry(telemetry);
 
