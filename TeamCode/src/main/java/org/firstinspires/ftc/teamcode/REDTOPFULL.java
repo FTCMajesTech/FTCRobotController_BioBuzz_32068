@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import static com.pedropathing.ivy.Scheduler.schedule;
 import static com.pedropathing.ivy.groups.Groups.sequential;
+import static com.pedropathing.ivy.groups.Groups.deadline;
 
 import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
@@ -15,27 +16,26 @@ import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.util.ElapsedTime;
 import static com.pedropathing.ivy.pedro.PedroCommands.follow;
 
-
-
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 
 // =====================================================================================
-// CHANGED 12/24: HIVE TIP CHECK. Shoot 4 preloads, check the Hive, do the first intake, then:
+// HIVE TIP CHECK. Shoot 4 preloads, check the Hive, do the first intake, then:
 //   TIPPED (or unknown) .. far end, second intake, shoot again, end spot (same as before)
 //   NOT TIPPED ........... back to the start spot, shoot the same CELL again, end spot
-// FIXED 12/24: poses and alliance are now RED (both were set up for blue).
+//
 // =====================================================================================
 @Autonomous(name="REDTOPFULL", group="Robot")
 public class REDTOPFULL extends OpMode {
     private Follower follower;
     private Intake intake;
-
     private AutoActions actions;
 
-    private boolean readyToChoose = false;   // NEW 12/24: first intake done, time to pick the route
-    private boolean routeChosen = false;     // NEW 12/24
+    private boolean readyToChoose = false;
+    private boolean routeChosen = false;
 
-    private final PoseFactory poseFactory = PoseFactory.degrees();   // FIXED 12/24: red side, no mirroring
+    private final PoseFactory poseFactory = PoseFactory.degrees();
+
+
 
     //---------------- POSES ----------------
     private final Pose start = poseFactory.of(57.75, 6.75, 90);
@@ -62,51 +62,45 @@ public class REDTOPFULL extends OpMode {
     private final Pose point10Start = poseFactory.of(59.75, 133.75, 270);
     private final Pose point10 = poseFactory.of(9.75, 94.75, 0);
     private final Pose point10Control1 = poseFactory.of(33.75, 86.75, 0);
-    private final Pose returnControl1 = poseFactory.of(27.75, 20.75, 0);   // NEW 12/24: same curve as path1, driven backwards
-    private final Pose endControl1 = poseFactory.of(7.75, 55.75, 0);       // NEW 12/24: same control point as REDTOPPARK
+    private final Pose returnControl1 = poseFactory.of(27.75, 20.75, 0);
+    private final Pose endControl1 = poseFactory.of(7.75, 55.75, 0);
     private final Pose flowerforNotTipped = poseFactory.of(46.75, 111.75, 90);
     private final Pose flowerforNotTippedControl = poseFactory.of(0, 80.75, 0);
+
+
 
     // ---------------- PATHS ----------------
     public Path path1() { //goes from starting to flower intake
         return Paths.curve(start, path1Control1, path1).linear(start, path1);
     }
 
-
     public Path path2() { //goes in to the flower intake
         return Paths.line(point2Start, point2).linear(point2Start, point2);
     }
-
 
     public Path path3() { //goes out from the flower intake
         return Paths.line(point3Start, point3).linear(point3Start, point3);
     }
 
-
     public Path path4() { //goes to shooting position on other side
         return Paths.curve(point4Start, point4Control1, point4).linear(point4Start, point4);
     }
-
 
     public Path path5() { //finalize in shooting position
         return Paths.curve(point5Start, point5Control1, point5).linear(point5Start, point5);
     }
 
-
     public Path path6() { //goes to the flower intake
         return Paths.line(point6Start, point6).linear(point6Start, point6);
     }
-
 
     public Path path7() { //goes in the flower intake
         return Paths.line(point7Start, point7).linear(point7Start, point7);
     }
 
-
     public Path path8() { //goes out of the flower intake
         return Paths.line(point8Start, point8).linear(point8Start, point8);
     }
-
 
     public Path path9() {
         return Paths.line(point9Start, point9).linear(point9Start, point9);
@@ -117,12 +111,9 @@ public class REDTOPFULL extends OpMode {
         return Paths.curve(point10Start, point10Control1, point10).linear(point10Start, point10);
     }
 
-
-
     public Path pathReturn() { //if not tipped goes back to start
         return Paths.curve(point3, returnControl1, start).linear(point3, start);
     }
-
 
     public Path flowerforNotTipped() { // goes to flower on other side from start
         return Paths.curve(start,flowerforNotTippedControl, flowerforNotTipped).linear(start, flowerforNotTipped);
@@ -169,54 +160,7 @@ public class REDTOPFULL extends OpMode {
                 .requiring();
     }
 
-
-    @Override
-    public void init() {
-        Scheduler.reset();
-
-        intake = new Intake(hardwareMap);
-
-        follower = Constants.create(hardwareMap);
-
-        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.RED);   // FIXED 12/24: was BLUE
-        actions.watchHive();       // NEW 12/24: turn on the Hive tip check
-
-        follower.setPose(start);   // added: tells the follower where the robot starts
-    }
-
-    // NEW 12/24: check this line before pressing Start
-    @Override
-    public void init_loop() {
-        actions.lookAtHive();
-        actions.hiveTelemetry(telemetry);
-        telemetry.update();
-    }
-
-    @Override
-    public void start() {
-        schedule(
-                sequential(
-                        flowerStow(),                   // reset the flower intake at the start
-                        actions.shootPollen(3000),
-                        actions.checkHive(),            // NEW 12/24: did it tip? (robot stays still)
-
-                        follow(follower, path1()),
-                        flowerActive(),
-                        actions.intakeOn(),
-                        follow(follower, path2()),
-
-                        waitMs(2000),
-
-                        follow(follower, path3()),
-                        waitMs(500),
-                        flowerStow(),
-                        actions.intakeOff(),
-                        chooseRoute()                   // NEW 12/24: loop() starts the right route
-                )
-        );
-    }
-
-    // NEW 12/24: tells loop() that the first intake is done
+    // Command to for a boolean variable to allow for route choosing (only between option a & b)
     private Command chooseRoute() {
         return Command.build()
                 .setStart(() -> readyToChoose = true)
@@ -226,7 +170,56 @@ public class REDTOPFULL extends OpMode {
                 .requiring();
     }
 
-    // CHANGED 12/24: moved here from start(), the steps are the same as before
+
+    
+    @Override
+    public void init() {
+        Scheduler.reset();
+
+        intake = new Intake(hardwareMap);
+        follower = Constants.create(hardwareMap);
+
+        actions = new AutoActions(hardwareMap, follower, Vision.Alliance.RED);
+        actions.watchHive();
+
+        follower.setPose(start);
+        flowerStow();
+    }
+
+
+
+    @Override
+    public void init_loop() {
+        actions.lookAtHive();
+        actions.hiveTelemetry(telemetry);
+        telemetry.update();
+    }
+
+
+
+    @Override
+    public void start() {
+        schedule(
+                sequential(
+                        actions.shootPollen(3000),
+                        actions.checkHive(),
+
+                        follow(follower, path1()),
+                        flowerActive(),
+                        actions.intakeOn(),
+                        deadline(waitMs(3000), follow(follower, path2())),
+
+                        follow(follower, path3()),
+                        waitMs(500),
+                        flowerStow(),
+                        actions.intakeOff(),
+                        chooseRoute()
+                )
+        );
+    }
+
+
+
     private void startTippedRoute() {
         schedule(
                 sequential(
@@ -237,9 +230,7 @@ public class REDTOPFULL extends OpMode {
                         follow(follower, path6()),
                         flowerActive(),
                         actions.intakeOn(),
-                        follow(follower,path7()),
-
-                        waitMs(3000),
+                        deadline(waitMs(3000), follow(follower,path7())),
 
                         follow(follower,path8()),
                         waitMs(500),
@@ -251,31 +242,31 @@ public class REDTOPFULL extends OpMode {
         );
     }
 
-    // NEW 12/24: the Hive did not tip, so shoot the same CELL again from the start spot
+
+
     private void startNotTippedRoute() {
         schedule(
                 sequential(
                         follow(follower, pathReturn()),
                         actions.shootPollen(3000),
-                        follow(follower, flowerforNotTipped()),
 
+                        follow(follower, flowerforNotTipped()),
                         flowerActive(),
                         actions.intakeOn(),
-                        follow(follower,path7()),
-
-                        waitMs(3000),
+                        deadline(waitMs(3000), follow(follower,path7())),
 
                         follow(follower,path8()),
                         waitMs(500),
                         flowerStow(),
                         actions.intakeOff(),
+
                         follow(follower, parkforNotTipped())
-
-
                 )
         );
 
     }
+
+
 
     @Override
     public void loop() {
@@ -294,6 +285,8 @@ public class REDTOPFULL extends OpMode {
         telemetry.addData("Heading", follower.pose().heading());
         telemetry.update();
     }
+
+
 
     @Override
     public void stop() {
